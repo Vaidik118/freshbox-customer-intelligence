@@ -215,7 +215,7 @@ Python 3.12 is the tested environment.
 Clone the repository:
 
 ```bash
-git clone <YOUR_GITHUB_REPOSITORY_URL>
+git clone https://github.com/Vaidik118/freshbox-customer-intelligence.git
 cd freshbox_phase6
 ```
 
