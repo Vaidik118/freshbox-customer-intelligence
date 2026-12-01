@@ -40,3 +40,6 @@ outputs/*.csv
 .pytest_cache/
 .coverage
 *.log
+
+# Customer-level submission file
+/churn_test.csv

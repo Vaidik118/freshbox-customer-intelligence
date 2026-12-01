@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import pandas as pd
+
 from src.data_cleaning import (
     clean_customers,
     clean_monthly_activity,
@@ -76,6 +78,27 @@ def run_pipeline():
         churn_data
     )
 
+    # Create the exact Phase 3 submission file
+    predictions_df = pd.read_csv(
+        PROJECT_ROOT / "outputs" / "month15_churn_predictions.csv"
+    )
+
+    churn_test_df = predictions_df[
+        ["customer_id", "churn_probability"]
+    ].copy()
+
+    assert len(churn_test_df) == 8763
+    assert churn_test_df["customer_id"].is_unique
+    assert churn_test_df["churn_probability"].between(0, 1).all()
+    assert churn_test_df.isnull().sum().sum() == 0
+
+    churn_test_df.to_csv(
+        PROJECT_ROOT / "churn_test.csv",
+        index=False
+    )
+
+    print("Created churn_test.csv:", churn_test_df.shape)
+
     print("\nPHASE 3 COMPLETED")
 
     # ---------------------------------------------
@@ -113,6 +136,7 @@ def run_pipeline():
         "outputs/customer_segments_final.csv",
         "outputs/customer_personas.csv",
         "outputs/month15_churn_predictions.csv",
+        "churn_test.csv",
         "outputs/orders_forecast.csv",
         "outputs/voucher_list.csv",
         "outputs/historical_retention_evaluation.csv",
