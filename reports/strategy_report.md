@@ -19,7 +19,11 @@ The results documented below correspond to the completed pipeline run in the new
 
 ### 2. Phase 1 – Data Cleaning and Quality Assessment
 
-Five datasets were audited and prepared.
+**Objective:** Assess the quality of all five input datasets, identify data problems, preserve useful information, and prepare reliable datasets for subsequent modelling.
+
+#### 2.1 Dataset Audit
+
+Five datasets were inspected and prepared.
 
 | Dataset | Final Shape |
 |---|---:|
@@ -29,17 +33,79 @@ Five datasets were audited and prepared.
 | Daily city orders | 6,192 × 7 |
 | Month 15 test features | 8,763 × 14 |
 
-Important data-quality findings included:
+The audit examined missing values, duplicate records, invalid values, date consistency, data types, and unusual observations.
 
-- 310 duplicate monthly activity records were removed.
-- 60 customer records had an invalid household-size value, preserved as unknown.
-- 58 signup dates were flagged as suspicious.
-- 3,300 delivery-delay records were flagged as invalid.
-- 72,119 monthly activity ratings were missing.
-- Six missing Kochi daily records were retained with a missing-record indicator.
-- Month 15 test data contained 3,909 missing ratings and 44 missing login dates.
+The historical churn-label dataset contained no missing values or duplicate customer-month combinations.
 
-Rather than silently deleting questionable information, the project retained useful original values where possible and created quality-status indicators. Missing values were handled according to the requirements of each analytical phase.
+#### 2.2 Important Data Quality Findings
+
+**Customer information**
+
+- 60 records contained household size value 99. These were marked as Unknown rather than treated as valid household sizes.
+- 58 signup dates were flagged as Suspicious.
+- No duplicate customer IDs were found.
+
+**Monthly activity**
+
+- 310 exact duplicate rows were removed, leaving 153,346 records.
+- 80,607 last-login dates were flagged as out of range, and 113 were missing.
+- 141,907 records had login-month mismatches.
+- 8,634 zero-session login records were flagged for review.
+- 3,300 negative delivery-delay records were identified as invalid.
+- Eight unusually high app-session records were flagged.
+- 7,168 order values and 15,052 discount values were flagged by the IQR outlier review.
+- 72,119 average ratings were missing.
+
+**Daily city orders**
+
+- 11 exact duplicate rows were removed.
+- Six missing Kochi records, from August 15 to August 20, 2025, were represented by placeholder records with a missing-record indicator.
+- Two zero-order observations were retained. No negative orders were found.
+
+**Month 15 test features**
+
+- 335 historical login-date mismatches and 44 missing login dates were identified.
+- 3,909 average ratings were missing.
+- 133 order values exceeded ₹10,000 and were retained for prediction after being identified during the audit.
+- 409 zero-order records were found; these had no non-zero order value.
+
+#### 2.3 Data Cleaning Decisions
+
+The project used different handling methods depending on the type of problem:
+
+1. Exact duplicate records were removed where appropriate.
+2. Suspicious dates and invalid values were retained with status indicators when removing them could lose useful information.
+3. Missing average ratings were preserved in the cleaned datasets and accompanied by a missing-rating indicator.
+4. Missing Kochi city-date records were explicitly marked rather than interpreted as zero demand.
+5. IQR outliers were flagged for review instead of automatically deleting or changing their original financial values.
+
+For churn modelling, missing ratings were later imputed using the training-set median of 3.7. For customer segmentation, customer-level rating and delivery-delay information was imputed using the median values calculated during segmentation preparation.
+
+This separation allowed the audit to preserve original data while applying appropriate preprocessing for individual modelling tasks.
+
+#### 2.4 Issues Log and Business Impact
+
+A separate issues log was created at:
+
+`reports/data_issues_log.csv`
+
+It contains 20 issue entries across four datasets, with five columns:
+
+- Dataset
+- Problem found
+- Number of affected records
+- Handling or action taken
+- Business or modelling impact
+
+The counts in the log describe individual quality conditions and may overlap. They should not be added together to estimate the number of unique affected records.
+
+The audit highlights three important risks:
+
+- Incorrect or inconsistent login dates can affect engagement interpretation.
+- Missing ratings can reduce information available for customer satisfaction analysis.
+- Extreme order values and discounts can distort financial summaries and customer-value decisions.
+
+**Phase 1 outcome:** Five datasets were audited and prepared. The resulting cleaned datasets and quality indicators were used as inputs to the segmentation, churn, forecasting, and retention phases.
 
 ### 3. Phase 2 – Customer Segmentation
 
@@ -60,6 +126,20 @@ Final segments:
 | Service and Payment Problems | 2,025 | 10.20% |
 | High-Value | 1,073 | 5.41% |
 | Inactive / Non-Purchasing | 231 | 1.16% |
+
+#### Month 15 Persona Coverage
+
+During Streamlit integration, customer IDs from the Month 15 test dataset were compared with the Phase 2 segmentation output.
+
+| Persona Coverage | Customers | Share |
+|---|---:|---:|
+| Customers with a historical persona | 8,164 | 93.16% |
+| Customers without a historical persona | 599 | 6.84% |
+| Total Month 15 customers | 8,763 | 100.00% |
+
+The investigation confirmed that all 599 customers without personas also had zero historical monthly activity records. Phase 2 creates customer-level features by aggregating historical monthly activity and uses an inner join with customer profiles. Therefore, customers without historical activity cannot be assigned to one of the five historical K-Means personas using this methodology.
+
+These customers were not given an artificial cluster assignment. The Streamlit application displays **"No historical persona"** and explains the lack of historical activity. Their Month 15 churn probability and voucher decision remain available.
 
 The Month 14 historical churn analysis showed the highest segment churn rate in Service and Payment Problems (18.70%), followed by Low-Engagement (10.46%).
 

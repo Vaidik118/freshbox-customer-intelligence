@@ -361,7 +361,7 @@ if search_button:
 
             else:
 
-                persona = "Persona not available"
+                persona = "No historical persona"
 
             col1.metric(
                 "Customer Persona",
@@ -380,11 +380,15 @@ if search_button:
                 prediction["risk_status"]
             )
 
-            if persona == "Persona not available":
+            if persona == "No historical persona":
 
                 st.info(
-                    "This customer does not have a matching record "
-                    "in the Phase 2 historical segmentation output."
+                    "No historical monthly activity was available "
+                    "for this customer during Phase 2 segmentation. "
+                    "The five personas were created using customers "
+                    "with historical monthly records. This customer "
+                    "can still have a Month 15 churn prediction and "
+                    "voucher decision."
                 )
 
             if prediction["risk_status"] == "At Risk":

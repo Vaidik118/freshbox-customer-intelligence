@@ -1,0 +1,21 @@
+dataset,problem_found,records_affected,handling_or_action,business_or_modelling_impact
+customers.csv,Invalid household size sentinel (99),60,Flagged as Unknown; retained for traceability.,Do not interpret 99 as a real household size.
+customers.csv,Suspicious signup dates,58,Flagged as Suspicious in signup_date_status.,Review before customer tenure analysis.
+monthly_activity.csv,Exact duplicate rows,310,Removed duplicate rows.,Prevents repeated customer-month observations.
+monthly_activity.csv,Last-login dates out of range,80607,Preserved date-quality status in last_login_date_status.,Treat these dates cautiously.
+monthly_activity.csv,Missing last-login dates,113,Preserved missing values and status.,Missing login is not proof of inactivity.
+monthly_activity.csv,Login date with zero app sessions,8634,Created last_login_date_zero_session_flag.,Potential data inconsistency requiring review.
+monthly_activity.csv,Login month mismatch,141907,Created login_month_mismatch_flag.,Investigate source-system timing and date definitions.
+monthly_activity.csv,Invalid delivery delays (-1),3300,Flagged using delivery_delays_status.,Negative delays are not valid delivery performance.
+monthly_activity.csv,Unusually high app sessions,8,Flagged using high_sessions_flag.,Review extreme engagement values.
+monthly_activity.csv,Order-value IQR outliers,7168,Flagged as Outlier - Review; original values preserved.,Review before financial decisions.
+monthly_activity.csv,Discount-used IQR outliers,15052,Flagged as Outlier - Review; original values preserved.,Review unusually large discounts.
+monthly_activity.csv,Missing average ratings,72119,Preserved and marked with avg_rating_missing_flag.,Missing ratings do not necessarily mean low satisfaction.
+daily_city_orders.csv,Exact duplicate rows,11,Removed duplicate rows.,Prevents double-counting city-day demand.
+daily_city_orders.csv,Missing Kochi records (2025-08-15 to 2025-08-20),6,Inserted placeholders with missing_record_flag=Yes.,Missing records must not be interpreted as zero orders.
+daily_city_orders.csv,Zero-order observations,2,Identified and retained; no negative orders found.,Zero orders may be valid observations.
+test_features.csv,Historical login dates / month mismatches,335,Flagged as Mismatch in last_login_date_status.,Review date consistency.
+test_features.csv,Missing last-login dates,44,Preserved missing values and status.,Missing login does not confirm churn.
+test_features.csv,Missing average ratings,3909,Preserved and marked with avg_rating_missing_flag.,Model uses training median 3.7 for imputation.
+test_features.csv,"Order values above Rs. 10,000",133,Identified during audit and retained for prediction.,Review before financial interpretation.
+test_features.csv,Zero-order records,409,Retained; zero orders had no non-zero order value.,May represent genuine inactive customer behaviour.
