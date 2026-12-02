@@ -1,5 +1,7 @@
 # FreshBox Customer Intelligence & Retention Strategy
 
+
+**Author:** Vaidik Vala
 An end-to-end machine learning project that helps FreshBox understand customer behaviour, identify customers at risk of churning, recommend retention vouchers, and forecast daily orders across cities.
 
 ## 1. Business Problem
@@ -216,7 +218,7 @@ Clone the repository:
 
 ```bash
 git clone https://github.com/Vaidik118/freshbox-customer-intelligence.git
-cd freshbox_phase6
+cd freshbox-customer-intelligence
 ```
 
 Create and activate a virtual environment:

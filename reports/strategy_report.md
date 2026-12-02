@@ -83,7 +83,18 @@ For churn modelling, missing ratings were later imputed using the training-set m
 
 This separation allowed the audit to preserve original data while applying appropriate preprocessing for individual modelling tasks.
 
-#### 2.4 Issues Log and Business Impact
+#### 2.4 Customer Profile and Business Insights
+
+The customer dataset also provides useful descriptive insights:
+
+- Customers aged 25–44 account for 13,581 records, approximately 66.4% of the customer base.
+- Mumbai (3,303), Delhi (3,026) and Bengaluru (2,883) have the largest customer counts.
+- Instagram (5,766) and Google (5,326) are the leading acquisition channels.
+- The 3 Meals plan is the most common plan, with 8,989 customers.
+
+These findings can help marketing prioritise communication for the largest age groups, review acquisition-channel performance and plan campaigns around popular subscription choices. They describe the available customer data and do not establish that any channel or customer characteristic causes higher retention or revenue.
+
+#### 2.5 Issues Log and Business Impact
 
 A separate issues log was created at:
 
@@ -109,42 +120,19 @@ The audit highlights three important risks:
 
 ### 3. Phase 2 – Customer Segmentation
 
-**Objective:** Identify groups of customers with similar purchasing, engagement, satisfaction, and service behaviour. The purpose was to convert customer-level activity into understandable personas that marketing teams can use for targeted campaigns.
+#### 3.1 Objective and feature preparation
 
-#### 3.1 Customer-Level Feature Preparation
+The objective was to create a small number of behaviour-based customer personas that marketing can use for targeted engagement and retention.
 
-The segmentation process started with the cleaned customer profiles and monthly activity datasets from Phase 1.
+Monthly activity was aggregated by customer into nine features: active months, average orders, average order value, skipped weeks, rating, support tickets, delivery delays, payment failures and app sessions. These features were joined with customer profiles. The inner join produced 19,848 customers; 599 profiles had no historical monthly activity.
 
-Monthly activity was aggregated by customer ID to create nine behavioural features:
+Customer-level rating and delivery-delay missing indicators were retained. Missing ratings were imputed with the median of 3.5625 and missing delivery delays with approximately 0.1429. Average order value was transformed with `log1p`, and RobustScaler was applied to reduce the influence of extreme values.
 
-- Active months: number of distinct months with activity.
-- Average orders: mean monthly orders.
-- Average order value: mean monthly order value.
-- Average skipped weeks.
-- Average customer rating.
-- Average support tickets.
-- Average delivery delays.
-- Average payment failures.
-- Average app sessions.
+#### 3.2 Cluster-count experiments and selection
 
-The aggregated features were merged with customer profiles using an inner join. This produced 19,848 customers from the customer master dataset of 20,447 records. The difference occurred because 599 customer profiles had no matching historical monthly activity.
+K-Means was evaluated for K=2 to K=10 using `random_state=42`, `n_init=10` and a 3,000-record silhouette sample.
 
-Two additional indicators, `rating_missing` and `delivery_delay_missing`, were created to record missing customer-level information. Missing average ratings were imputed using the customer-level median of 3.5625. Missing average delivery delays were imputed using the median of approximately 0.1429.
-
-Average order value was transformed using `log1p` to reduce the influence of highly skewed values. RobustScaler was then applied to the nine clustering features. Robust scaling was selected because customer spending and activity variables contained unusually large values that could affect distance-based clustering.
-
-#### 3.2 Clustering Experiments
-
-K-Means was used to identify customer groups. The experiments tested values of K from 2 to 10.
-
-Each experiment used:
-- `random_state=42`
-- `n_init=10`
-- Silhouette-score sampling of 3,000 records with `random_state=42`
-
-The inertia and silhouette results were:
-
-| K | Inertia | Silhouette Score |
+| K | Inertia | Silhouette |
 |---:|---:|---:|
 | 2 | 107,455.77 | 0.2170 |
 | 3 | 93,960.86 | 0.2280 |
@@ -156,195 +144,87 @@ The inertia and silhouette results were:
 | 9 | 55,099.04 | 0.1610 |
 | 10 | 52,885.38 | 0.1562 |
 
-Inertia decreased as K increased, which is expected because additional clusters reduce within-cluster distances. Therefore, inertia alone was not used to select the final number of clusters.
+K=5 had the highest silhouette score among the tested values. K=3 was considered as a simpler alternative but scored 0.2280. Inertia decreased as K increased, as expected, and was not used alone to choose the final solution. K=5 was selected for its stronger measured silhouette and five interpretable groups. The score of 0.2435 indicates modest rather than strong separation.
 
-K=5 achieved the highest silhouette score of 0.2435 among the tested values. K=3 was also examined as a simpler alternative and achieved a score of 0.2280. Candidate assignments and cluster profiles for both K=3 and K=5 were exported for comparison.
+#### 3.3 Personas and marketing actions
 
-**Selection decision:** K=5 was selected because it had the strongest measured silhouette score among the tested options and produced five interpretable groups with different business needs. Although the score was modest, the five-group solution provided more actionable distinctions than the three-group alternative.
+The final model assigned 19,848 customers to five personas. Cluster numbers are technical labels; names were assigned after reviewing the behavioural profiles.
 
-#### 3.3 Final Personas and Behavioural Interpretation
+| Persona | Customers (share) | Key characteristics | Month 14 churn | Suggested action |
+|---|---:|---|---:|---|
+| Regular / Engaged | 10,416 (52.48%) | 8.81 active months, 2.97 orders, 8.57 app sessions | 7.78% | Loyalty rewards and referrals |
+| Low-Engagement | 6,103 (30.75%) | 1.72 orders, 1.86 skipped weeks, 3.53 app sessions | 10.46% | Personalised engagement campaigns |
+| Service and Payment Problems | 2,025 (10.20%) | Highest support tickets (0.51) and payment failures (0.42) | 18.70% | Improve payment reliability and support |
+| High-Value | 1,073 (5.41%) | 10.63 active months and 2.75 orders | 7.22% | Premium offers and retention |
+| Inactive / Non-Purchasing | 231 (1.16%) | 1.48 active months and zero average orders | 9.63% | Re-engagement campaigns |
 
-The selected K=5 model produced the following customer distribution:
+The Month 14 churn analysis covered 8,949 unique customers, all matched to a persona. Service and Payment Problems had the highest observed churn rate, supporting service recovery as a priority. These historical rates describe groups; they are not individual future churn probabilities or evidence of causation.
 
-| Persona | Cluster | Customers | Share |
-|---|---:|---:|---:|
-| Regular / Engaged | 2 | 10,416 | 52.48% |
-| Low-Engagement | 1 | 6,103 | 30.75% |
-| Service and Payment Problems | 3 | 2,025 | 10.20% |
-| High-Value | 4 | 1,073 | 5.41% |
-| Inactive / Non-Purchasing | 0 | 231 | 1.16% |
+The High-Value group's reported average order value was ₹94,130.81, substantially above other groups. This unusual figure requires record-level review before financial decisions are based on it.
 
-The cluster numbers are technical K-Means labels. Persona names were assigned after examining the behavioural profiles.
+#### 3.4 Stability and coverage
 
-**Regular / Engaged:** This is the largest group. Customers averaged 8.81 active months, 2.97 monthly orders, a rating of 3.70, and 8.57 app sessions. The suggested action is loyalty rewards and referral campaigns.
+The K=5 solution was rerun with seeds 21, 42, 100, 123 and 2026, each using `n_init=10`. Adjusted Rand Index comparisons against seed 21 were 0.9973, 0.9982, 0.9981 and 0.9976, giving an average ARI of 0.9978. This indicates consistency across initialisation settings on the same dataset; it does not prove stability on new customer samples.
 
-**Low-Engagement:** Customers averaged 6.43 active months, 1.72 orders, 1.86 skipped weeks, and 3.53 app sessions. Their average rating was 3.36. Personalised offers and engagement campaigns are recommended.
+Of 8,763 Month 15 customers, 8,164 (93.16%) had a historical persona. The remaining 599 (6.84%) had no historical monthly activity and therefore could not be assigned a behaviour-based cluster. No artificial personas were created. The app displays **No historical persona** for these customers while retaining their churn and voucher results.
 
-**Service and Payment Problems:** This group averaged 0.51 support tickets and 0.42 payment failures per month, the highest levels among the five groups. Its average rating was 3.43. The recommended action is to improve payment reliability and customer support.
-
-**High-Value:** This group had the highest average active months at 10.63 and 2.75 average orders. Its reported average order value was ₹94,130.81, substantially higher than the other groups. Premium offers and retention activities were recommended, but the unusually high order-value figure requires record-level review before financial decisions are made.
-
-**Inactive / Non-Purchasing:** Customers averaged only 1.48 active months, zero average orders, zero average order value, and 1.52 app sessions. Re-engagement campaigns are recommended.
-
-The persona counts were checked against the actual K-Means cluster assignments before the final segment file was saved. The outputs include `customer_segments_final.csv`, `customer_personas.csv`, `segment_profile.csv`, `segment_churn_rates.csv`, and `customer_persona_sheet.csv`.
-
-#### 3.4 Historical Churn Evidence by Persona
-
-To understand the business relevance of the personas, the final customer segments were joined with the historical Month 14 churn labels.
-
-The Month 14 label dataset contained 8,949 records and 8,949 unique customers. All 8,949 records matched a customer segment in this analysis.
-
-The observed churn rates were:
-
-| Persona | Month 14 Churn Rate |
-|---|---:|
-| Service and Payment Problems | 18.70% |
-| Low-Engagement | 10.46% |
-| Inactive / Non-Purchasing | 9.63% |
-| Regular / Engaged | 7.78% |
-| High-Value | 7.22% |
-
-Service and Payment Problems had the highest observed churn rate. This supports prioritising payment reliability, delivery experience, and customer support for that group. Low-Engagement customers are another useful target for personalised engagement campaigns.
-
-These rates are descriptive historical results. They do not prove that persona membership causes churn, and they should not be interpreted as future churn probabilities for individual customers.
-
-#### 3.5 Clustering Consistency Check
-
-The selected K=5 configuration was also tested using five random seeds: 21, 42, 100, 123, and 2026. Each run used `n_init=10`.
-
-Adjusted Rand Index was calculated by comparing the clustering labels from seed 21 with the results from each other seed.
-
-| Seed Comparison | Adjusted Rand Index |
-|---|---:|
-| 21 vs 42 | 0.9973 |
-| 21 vs 100 | 0.9982 |
-| 21 vs 123 | 0.9981 |
-| 21 vs 2026 | 0.9976 |
-
-The average ARI was 0.9978. This indicates that the clustering assignments were highly consistent across these initialisation settings on the same dataset. It does not establish stability under customer resampling, new data, or changing business conditions.
-
-#### 3.6 Month 15 Persona Coverage
-
-During application integration, customer IDs from the Month 15 test dataset were compared with Phase 2 segment assignments.
-
-| Persona Coverage | Customers | Share |
-|---|---:|---:|
-| Customers with a historical persona | 8,164 | 93.16% |
-| Customers without a historical persona | 599 | 6.84% |
-| Total Month 15 customers | 8,763 | 100.00% |
-
-All 599 customers without a persona were confirmed to have zero historical monthly activity records. The Phase 2 inner join therefore could not create historical behavioural features for them.
-
-No artificial cluster assignments were created. The Streamlit app displays **"No historical persona"** for these customers while still showing their Month 15 churn probabilities and voucher decisions.
-
-#### 3.7 Limitations and Strategic Outcome
-
-The silhouette score of 0.2435 indicates modest cluster separation. Some customers may share characteristics across groups, so personas should be treated as practical marketing segments rather than perfectly distinct customer types.
-
-The unusually high average order value in the High-Value group is another important limitation. It should be investigated at the transaction or customer-record level before the segment is used for high-value financial planning.
-
-The seed-stability check measures consistency across K-Means initialisations, not generalisation to new customer samples. Personas should be reviewed periodically as customer behaviour changes.
-
-**Phase 2 outcome:** Five behavioural personas were created for 19,848 customers, supported by cluster profiles, historical Month 14 churn rates, business actions, and a stability check. These segments provide a foundation for targeted customer engagement and retention strategies in the later phases.
+**Phase 2 outcome:** Five actionable personas were created and exported with cluster profiles, historical churn rates and marketing recommendations. The solution includes cluster-count evidence, an initialisation stability check and explicit coverage and outlier limitations.
 
 ### 4. Phase 3 – Churn Prediction
 
-#### 4.1 Objective and prediction task
+#### 4.1 Objective and data preparation
 
-The objective of Phase 3 was to estimate the probability that each active customer in the test month would churn in the following month. The probability scores are used to identify customers who may need retention attention and to support targeted marketing decisions.
+The objective was to predict the probability that an active customer would cancel during the following calendar month. The modelling dataset contained 118,670 customer-month records, with an overall churn rate of 8.26%.
 
-The training dataset was created by matching the historical customer activity records with the churn labels using customer ID and snapshot month. It contains 118,670 customer-month records. The overall churn rate in this historical labelled dataset was 8.26%, showing that churn is the minority class.
-
-The final evaluation used a time-based split rather than a random split. This was important because the model is intended to predict future customer behaviour using past information.
+A time-based split was used to simulate future prediction:
 
 | Dataset | Snapshot months | Records |
-| --- | --- | ---: |
-| Training | Months 3–11 | 91,190 |
-| Validation | Months 12–13 | 18,531 |
-| Historical test | Month 14 | 8,949 |
+|---|---|---:|
+| Training | 3–11 | 91,190 |
+| Validation | 12–13 | 18,531 |
+| Historical holdout | 14 | 8,949 |
 
-The Month 14 dataset was kept separate for final historical evaluation. After model evaluation, the selected model was retrained on all 118,670 labelled historical records before generating Month 15 predictions.
+Ten historical activity features were used: orders, order value, discount used, skipped weeks, average rating, support tickets, delivery delays, payment failures, app sessions and a missing-rating indicator. Missing ratings were imputed using the training median of 3.7. The historical holdout was kept separate from training and validation.
 
-#### 4.2 Features and preprocessing
+#### 4.2 Model comparison and evaluation
 
-Ten features were selected from historical customer activity:
+Because churn represented only 8.26% of labelled records, accuracy alone could hide poor identification of churners. PR-AUC was selected as the primary comparison metric because it evaluates precision and recall for the minority churn class. ROC-AUC was used as a complementary ranking metric.
 
-| Feature | Business meaning |
-| --- | --- |
-| `orders` | Number of customer orders |
-| `order_value_inr` | Order value in INR |
-| `discount_used_inr` | Discount amount used |
-| `skipped_weeks` | Number of skipped weeks |
-| `avg_rating` | Average customer rating |
-| `support_tickets` | Number of support tickets |
-| `delivery_delays` | Delivery delay measure |
-| `payment_failures` | Number of payment failures |
-| `app_sessions` | Customer app activity |
-| `avg_rating_missing_flag` | Indicates whether the rating was missing |
+Three models were compared on validation data:
 
-The average rating was imputed using the training data median of 3.7. The missing-rating indicator was retained so that the model could also use information about missingness.
+| Model | Threshold | ROC-AUC | PR-AUC | Precision | Recall | F1 |
+|---|---:|---:|---:|---:|---:|---:|
+| Gradient Boosting | 0.15 | 0.7972 | 0.3083 | 0.2622 | 0.4756 | 0.3380 |
+| Logistic Regression | 0.65 | 0.7929 | 0.2937 | 0.2505 | 0.5069 | 0.3353 |
+| Random Forest | 0.30 | 0.7453 | 0.2189 | 0.1597 | 0.7459 | 0.2631 |
 
-The feature list uses historical activity fields available at the prediction snapshot. The time-based split helps evaluate how the model performs when predicting later months.
+HistGradientBoostingClassifier (reported as Gradient Boosting) was selected because it achieved the highest validation PR-AUC and slightly highest F1-score. Random Forest had higher recall but substantially lower precision, generating more false alerts.
 
-#### 4.3 Class imbalance and evaluation metrics
+#### 4.3 At-risk threshold
 
-Only a small proportion of historical records were labelled as churn. In this situation, accuracy alone is not a sufficient model-selection metric. A model can achieve high accuracy by predicting that most customers will not churn while missing many actual churners.
+The original notebook tested Gradient Boosting thresholds from 0.10 to 0.90 in steps of 0.05. Selected results were:
 
-PR-AUC (Average Precision) was therefore used as the main model-comparison metric because it focuses on the positive churn class and the trade-off between precision and recall. ROC-AUC was also considered as a complementary measure of how well the model ranks churners above non-churners.
-
-Precision measures how many customers flagged as at risk actually churned. Recall measures how many actual churners were identified. F1-score provides a balance between precision and recall at a selected threshold.
-
-#### 4.4 Model comparison
-
-Three classification models were trained and compared using the validation data:
-
-1. Logistic Regression
-2. Random Forest
-3. HistGradientBoostingClassifier (Gradient Boosting)
-
-The current reusable project pipeline produced the following validation results:
-
-| Model | Threshold | ROC-AUC | PR-AUC | Precision | Recall | F1-score | Accuracy |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Gradient Boosting | 0.15 | 0.7972 | 0.3083 | 0.2622 | 0.4756 | 0.3380 | 0.8394 |
-| Logistic Regression | 0.65 | 0.7929 | 0.2937 | 0.2505 | 0.5069 | 0.3353 | 0.8267 |
-| Random Forest | 0.30 | 0.7453 | 0.2189 | 0.1597 | 0.7459 | 0.2631 | 0.6397 |
-
-Gradient Boosting was selected because it achieved the highest validation PR-AUC. Its validation F1-score was also slightly higher than Logistic Regression. Random Forest achieved higher recall at the selected threshold, but its precision was lower and it produced a much larger number of false alerts.
-
-The model comparison therefore favoured Gradient Boosting as the most balanced option among the three evaluated models for this task.
-
-#### 4.5 Decision threshold and at-risk rule
-
-A probability threshold is required to convert a churn probability into a practical at-risk label.
-
-The original notebook evaluated Gradient Boosting thresholds from 0.10 to 0.90 in increments of 0.05. The threshold comparison showed:
-
-| Threshold | Precision | Recall | F1-score |
-| --- | ---: | ---: | ---: |
+| Threshold | Precision | Recall | F1 |
+|---:|---:|---:|---:|
 | 0.10 | 0.2026 | 0.6990 | 0.3141 |
 | 0.15 | 0.2614 | 0.4787 | 0.3382 |
 | 0.20 | 0.3291 | 0.3392 | 0.3341 |
 | 0.25 | 0.4059 | 0.2416 | 0.3029 |
 | 0.30 | 0.4583 | 0.1790 | 0.2574 |
 
-The threshold of 0.15 achieved the highest F1-score in the original notebook's tested threshold range. It was selected to balance the identification of churners with the number of customers flagged for intervention.
+The 0.15 threshold produced the highest F1-score among the tested values and was selected as the operating rule:
 
-The operational rule is:
+- Probability ≥ 0.15: **At Risk**
+- Probability < 0.15: **Not At Risk**
 
-- Churn probability greater than or equal to 0.15: **At Risk**
-- Churn probability below 0.15: **Not At Risk**
+The original notebook reported validation F1 of 0.3382; the current reusable pipeline produced 0.3380. The small difference is documented rather than treated as identical. The threshold balances identifying churners with limiting false alerts; it is not a cost-optimised business threshold.
 
-This is a validation-based operating threshold, not a guarantee that every flagged customer will churn. The threshold can be reconsidered if the business changes its retention budget, campaign capacity, or tolerance for missed churners.
+#### 4.4 Month 14 holdout performance
 
-The original notebook recorded a validation F1-score of 0.3382 at this threshold. The current reusable pipeline records 0.3380. The small numerical difference is retained transparently; the performance tables in this report use the current reusable pipeline results.
+The selected model was evaluated on the separate Month 14 holdout:
 
-#### 4.6 Historical Month 14 test performance
-
-The selected Gradient Boosting model was evaluated on the separate Month 14 holdout data. The current project run produced:
-
-| Metric | Month 14 result |
-| --- | ---: |
+| Metric | Result |
+|---|---:|
 | ROC-AUC | 0.8016 |
 | PR-AUC | 0.3175 |
 | Precision | 0.2970 |
@@ -352,153 +232,73 @@ The selected Gradient Boosting model was evaluated on the separate Month 14 hold
 | F1-score | 0.3691 |
 | Accuracy | 0.8510 |
 
-The confusion matrix was:
+The confusion matrix contained 7,226 true negatives, 923 false positives, 410 false negatives and 390 true positives. The model identified 390 of 800 actual churners. The false alerts and missed churners show why risk scores should support marketing prioritisation rather than automatic decisions.
 
-| | Predicted not at risk | Predicted at risk |
-| --- | ---: | ---: |
-| Actual not churned | 7,226 | 923 |
-| Actual churned | 410 | 390 |
+#### 4.5 Churn drivers and model errors
 
-The model correctly identified 390 of the 800 actual churners. It missed 410 churners and incorrectly flagged 923 customers who did not churn in the labelled period. In total, 1,313 customers were flagged as at risk in this historical test set.
+Permutation importance on validation data identified app sessions (0.1433) and average rating (0.1237) as the strongest predictive features. Other values were delivery delays (0.0217), order value (0.0205), skipped weeks (0.0148), payment failures (0.0136), discount used (0.0109), orders (0.0102), support tickets (0.0051) and missing-rating flag (0.0048).
 
-The result demonstrates that the model can identify a meaningful share of future churners, but it also generates false alerts. A risk score should therefore support prioritisation and further marketing review rather than be treated as a certain prediction.
+These are global measures of model reliance, not causal effects or individual explanations.
 
-#### 4.7 Churn drivers
+The Month 14 error analysis recorded 7,616 correct predictions, 923 false positives and 410 false negatives. Median app sessions were 7 for correct predictions, 2 for false positives and 4 for false negatives. False positives also had two median skipped weeks, compared with one in the other groups. These patterns suggest that low engagement can generate false alerts, while some customers churn despite moderate app activity. The available features cannot capture every reason for cancellation.
 
-Permutation importance was calculated on the validation data using average precision as the scoring metric. The results were:
+#### 4.6 Month 15 predictions and limitations
 
-| Feature | Permutation importance |
-| --- | ---: |
-| App sessions | 0.1433 |
-| Average rating | 0.1237 |
-| Delivery delays | 0.0217 |
-| Order value | 0.0205 |
-| Skipped weeks | 0.0148 |
-| Payment failures | 0.0136 |
-| Discount used | 0.0109 |
-| Orders | 0.0102 |
-| Support tickets | 0.0051 |
-| Average-rating missing flag | 0.0048 |
-
-App sessions and average rating were the two strongest features by a clear margin. Delivery delays, order value, skipped weeks and payment failures had smaller contributions to predictive performance.
-
-These values show how much the model's validation performance depends on each feature when that feature is shuffled. They do not establish that a feature causes churn, and they do not explain an individual customer's prediction by themselves.
-
-For business use, the results suggest monitoring changes in app engagement and customer ratings. Operational problems such as delivery delays and payment failures should also be monitored, even though their measured permutation importance was lower in this model.
-
-#### 4.8 Where the model makes mistakes
-
-The Month 14 error analysis contained 7,616 correct predictions, 923 false positives and 410 false negatives.
-
-The median values of selected features for the three groups were:
-
-| Prediction group | App sessions | Average rating | Skipped weeks | Delivery delays | Payment failures | Support tickets |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Correct | 7 | 3.7 | 1 | 0 | 0 | 0 |
-| False positive | 2 | 3.7 | 2 | 0 | 0 | 0 |
-| False negative | 4 | 3.7 | 1 | 0 | 0 | 0 |
-
-False positives had lower median app sessions and more skipped weeks than the correct-prediction group. These customers showed signs of lower engagement but did not churn in the labelled period. A reduction in engagement therefore does not always lead to immediate cancellation.
-
-False negatives had a median of four app sessions and one skipped week. Their median rating was the same as the other groups. This indicates that some customers who eventually churn can still show moderate app activity and may not have an obvious pattern in these summary values.
-
-The median comparison is a high-level diagnostic, not a complete explanation of every error. Customers can have different combinations of behaviour even when their group medians are similar. The model may also miss churners whose cancellation is driven by factors not represented in the selected historical features.
-
-These errors matter for business decisions. False positives can lead to unnecessary marketing contact or voucher spending. False negatives mean that some customers who later churn may not receive timely retention attention. The retention workflow should therefore combine the probability score with campaign capacity, expected voucher value and human review.
-
-#### 4.9 Month 15 predictions and business use
-
-After historical evaluation, Gradient Boosting was retrained on all 118,670 labelled records. The final model generated churn probabilities for all 8,763 customers in the Month 15 test features.
-
-Using the 0.15 threshold, the output contained:
+After evaluation, the selected model was retrained on all 118,670 labelled records and scored all 8,763 Month 15 customers.
 
 | Month 15 result | Customers |
-| --- | ---: |
-| Total customers scored | 8,763 |
+|---|---:|
+| Total scored | 8,763 |
 | At Risk | 1,306 |
 | Not At Risk | 7,457 |
 | At-risk share | 14.9% |
-| Mean predicted churn probability | 0.0797 |
 
-The predictions are saved in `outputs/month15_churn_predictions.csv`. The separate submission file `churn_test.csv` contains exactly two required columns: `customer_id` and `churn_probability`, with one prediction for each of the 8,763 test customers.
+The mean predicted churn probability was 0.0797. The required `churn_test.csv` contains exactly `customer_id` and `churn_probability`, with one prediction per test customer.
 
-The Month 15 churn labels are not available locally, so actual Month 15 predictive performance cannot be calculated from this project data. The Month 14 labelled holdout results are reported as historical test performance; they must not be presented as a score on the hidden Month 15 evaluation data.
+Month 15 labels are hidden and unavailable locally, so its true predictive performance cannot yet be calculated. The Month 14 results are historical holdout performance, not the hidden Month 15 score. Other limitations include unobserved reasons for cancellation, false alerts, and the fact that permutation importance does not prove causation.
 
-#### 4.10 Phase 3 outcome and limitations
+**Phase 3 outcome:** The project delivers reusable churn modelling code, model comparisons, a validation-based at-risk rule, driver and error analysis, Month 15 predictions and the required submission CSV. Gradient Boosting achieved the highest validation PR-AUC among the three tested models.
 
-Phase 3 delivers a reusable churn preparation and prediction script, model comparison outputs, feature-importance results, error-analysis output, Month 15 customer probabilities and the required two-column `churn_test.csv` file.
-
-The main limitations are:
-
-- The model uses the available historical activity features and cannot include unrecorded reasons for cancellation.
-- Permutation importance is a global model interpretation method and does not prove causal relationships.
-- The 0.15 threshold creates a substantial number of false positives, so marketing capacity and campaign costs should be considered before acting on every risk flag.
-- The Month 15 hidden labels are unavailable, so its true predictive performance remains unknown.
-- Prediction errors show that risk scores should support, rather than replace, business judgement.
-
-Overall, Gradient Boosting provided the strongest validation PR-AUC among the evaluated models. The 0.15 operating threshold offers a practical starting point for identifying customers for retention attention, while the error analysis highlights the need to control unnecessary interventions and continue monitoring missed churners.
 
 ### 5. Phase 4 – Daily City Order Forecasting
 
-#### 5.1 Objective and forecasting task
+#### 5.1 Objective and data split
 
-The objective of Phase 4 was to estimate daily order demand for each of the 12 cities. The forecasts provide information that can support demand planning, staffing, delivery capacity and inventory decisions.
+The objective was to forecast daily orders for 12 cities to support staffing, inventory, delivery capacity and demand planning.
 
-The source daily city-order dataset covered the period from January 1, 2025, to May 31, 2026. After the data preparation and feature-generation steps, the forecasting dataset contained 5,822 model-ready records.
-
-The forecasting task was treated as a time-series regression problem. A time-based split was used so that the model was trained on earlier dates and evaluated on later dates.
+The source dataset covered January 1, 2025, to May 31, 2026. After data preparation and feature generation, 5,822 model-ready records remained. A chronological split was used to evaluate the model on later dates rather than randomly selected observations.
 
 | Dataset | Period | Records |
-| --- | --- | ---: |
+|---|---|---:|
 | Training | Through May 3, 2026 | 5,486 |
 | Validation | May 4–31, 2026 | 336 |
 
-The validation dataset contained 28 dates for each of the 12 cities. This allowed the model to be assessed on a future period rather than on randomly selected historical observations.
+The validation period contained 28 dates for each of the 12 cities.
 
-#### 5.2 Feature engineering
+#### 5.2 Features and model selection
 
-The model used historical order patterns, rolling averages, calendar information and city information.
+The global forecasting model used the following feature groups:
 
-| Feature group | Features | Purpose |
-| --- | --- | --- |
-| Lag features | Lag 1, 7, 14 and 28 days | Capture recent and recurring order patterns |
-| Rolling features | 7-day and 28-day rolling averages | Represent recent and longer-term demand levels |
-| Calendar features | Weekday, day, month, weekend and week of year | Capture calendar-related demand variation |
-| City features | City indicators | Allow the global model to learn differences between cities |
+| Feature group | Features |
+|---|---|
+| Lag | Previous 1, 7, 14 and 28 days |
+| Rolling | 7-day and 28-day averages |
+| Calendar | Weekday, day, month, weekend and week of year |
+| City | City indicator features |
 
-Lag features provide information about previous order volumes. Rolling averages smooth short-term fluctuations and help represent the recent demand level. Calendar features allow the model to learn recurring patterns associated with dates and days of the week.
+A global Random Forest Regressor was trained across all cities, using 300 trees, `min_samples_leaf=3` and `random_state=42`. A seasonal-naive forecast was used as the baseline.
 
-A global model was used across all 12 cities rather than training a completely separate model for each city. City information was included as a model feature so that the model could learn city-level differences while using the combined historical dataset.
-
-#### 5.3 Model selection and baseline comparison
-
-A Random Forest Regressor was selected for forecasting. The model used 300 trees, a minimum of three samples per leaf, and random state 42.
-
-A seasonal-naive model was also evaluated as a baseline. Comparing the machine-learning model with a simpler baseline helps determine whether the additional model complexity provides a useful improvement.
-
-The validation results were:
-
-| Model | MAE (orders) | WAPE |
-| --- | ---: | ---: |
+| Model | Validation MAE (orders) | WAPE |
+|---|---:|---:|
 | Random Forest | 10.74 | 17.16% |
 | Seasonal Naive | 14.01 | 22.39% |
 
-Mean Absolute Error (MAE) measures the average absolute difference between actual and predicted order counts. It is expressed in the same unit as the target: orders.
+MAE measures average absolute error in orders; WAPE measures total absolute error relative to total actual demand. Random Forest improved MAE by approximately 23.34% and WAPE by 23.36% compared with the baseline. It was selected because it performed better on both validation metrics. This result does not guarantee the same improvement in every future period.
 
-Weighted Absolute Percentage Error (WAPE) measures total absolute prediction error relative to total actual demand. It provides an overall percentage-based measure across the validation records.
-
-Both metrics were considered because MAE gives an understandable error in orders, while WAPE expresses the error relative to the overall demand volume. WAPE is useful when combining cities with different order volumes.
-
-The Random Forest achieved lower error on both metrics. Compared with the seasonal-naive baseline, its MAE was approximately 23.34% lower and its WAPE was approximately 23.36% lower.
-
-This validation result supports using Random Forest as the selected forecasting model for this project. It does not guarantee the same improvement in every future period.
-
-#### 5.4 City-level validation performance
-
-The validation results were also examined separately for each city.
+#### 5.3 City-level validation performance
 
 | City | MAE (orders) | WAPE |
-| --- | ---: | ---: |
+|---|---:|---:|
 | Ahmedabad | 8.55 | 17.34% |
 | Bengaluru | 16.43 | 16.11% |
 | Chennai | 7.79 | 13.41% |
@@ -512,275 +312,155 @@ The validation results were also examined separately for each city.
 | Mumbai | 20.05 | 15.95% |
 | Pune | 11.01 | 17.77% |
 
-Chennai and Delhi had the lowest WAPE values, at 13.41% and 13.37%, respectively. Kochi and Lucknow had the highest WAPE values, at 29.28% and 28.59%.
+Chennai and Delhi had the lowest WAPE, while Kochi and Lucknow had the highest. Mumbai had the highest MAE, at 20.05 orders, but its WAPE was 15.95%. This illustrates why both absolute and percentage errors are useful: cities with larger order volumes can have higher absolute errors without having the highest relative errors. Kochi and Lucknow need closer monitoring.
 
-Mumbai had the highest MAE at 20.05 orders, followed by Bengaluru at 16.43. These cities have larger absolute errors in order counts, so their demand forecasts deserve attention when planning capacity.
+#### 5.4 Residual analysis
 
-The difference between MAE and WAPE is important. A city can have a relatively high MAE because its order volume is larger, while its percentage error remains comparatively low. For example, Mumbai had the highest MAE but a WAPE of 15.95%.
+A record-level comparison of all 336 validation predictions showed mean actual demand of 62.60 orders and mean predicted demand of 65.72. The average signed error was +3.12 orders. The model overpredicted 212 records and underpredicted 124.
 
-The city-level results show that overall model performance does not mean every city is forecast equally accurately. Kochi and Lucknow should receive additional monitoring and local validation before the forecasts are used for high-impact operational decisions.
+Mumbai had a positive mean bias of 13.77 orders, while Bengaluru had a negative bias of 4.56. Delhi's bias was +5.64 and Chennai's was close to zero. Sunday and Monday had higher MAE values (14.66 and 14.51) than Friday (7.34).
 
-#### 5.5 Final forecast output
+Large individual errors included approximately +75 orders in Mumbai on May 10, -62 in Hyderabad on May 31 and -60 in Bengaluru on May 11. These results indicate that the model does not capture every sudden demand change.
 
-After model evaluation, the forecasting pipeline generated daily predictions for June 1 to June 28, 2026, for all 12 cities.
+Possible limitations include the absence of promotion, public-holiday and active-subscriber features, even though these fields are available in the source data. Recursive forecasting can also carry earlier errors into later predictions. These are possible explanations, not confirmed causes. Future experiments should test these features and additional validation periods.
 
-The final output is saved as `outputs/orders_forecast.csv` with the required columns:
+#### 5.5 June forecast and business use
 
-- `date`
-- `city`
-- `predicted_orders`
+The pipeline generated predictions for June 1–28, 2026, for all 12 cities. The required file is `outputs/orders_forecast.csv`, with columns `date`, `city` and `predicted_orders`.
 
-The output was checked and contained:
-
-| Validation check | Result |
-| --- | ---: |
-| Total forecast rows | 336 |
-| Number of cities | 12 |
-| Number of dates | 28 |
-| First forecast date | June 1, 2026 |
-| Last forecast date | June 28, 2026 |
+| Output check | Result |
+|---|---:|
+| Forecast rows | 336 |
+| Cities | 12 |
+| Dates | 28 |
+| First date | June 1, 2026 |
+| Last date | June 28, 2026 |
 | Missing values | 0 |
 | Duplicate date-city combinations | 0 |
 
-The sum of the predicted orders across all cities and dates was approximately 20,764.94 orders. This is a model-generated estimate for the complete 28-day forecast period, not an observed actual order total.
+The total predicted demand was approximately 20,764.94 orders across all cities and dates. This is a model estimate, not an observed actual total. The output supports the Streamlit forecast page and can help inform staffing, inventory preparation, delivery capacity and city-level demand monitoring.
 
-The output covers every expected date-city combination and is suitable for use by the Streamlit forecast page and the project pipeline.
+The forecasts should be treated as planning estimates rather than fixed targets. Promotions, holidays, weather, service disruptions and local events may change actual demand. The June 2026 output is a historical project deliverable, not a forecast for an upcoming month.
 
-#### 5.6 Business interpretation
+#### 5.6 Limitations and outcome
 
-City-level forecasts can help FreshBox plan operational resources according to expected demand.
+The historical dataset covers a limited period and may not capture every seasonal pattern or unexpected event. Validation errors vary across cities, particularly for Kochi and Lucknow. Accuracy should be monitored by comparing forecasts with actual orders as new data becomes available. Future work could add promotion and holiday features, test other forecasting algorithms, use longer validation windows and retrain regularly.
 
-Potential business uses include:
+**Phase 4 outcome:** A reusable forecasting script, model-versus-baseline comparison, city-level error analysis and a validated 336-row June forecast were delivered. Random Forest achieved MAE of 10.74 orders and WAPE of 17.16%, outperforming the seasonal-naive baseline on the validation period.
 
-- **Staffing:** Estimate the number of delivery and support resources needed in each city.
-- **Inventory planning:** Prepare ingredients and packaging based on expected order volumes.
-- **Delivery capacity:** Identify dates and cities that may need additional delivery capacity.
-- **Demand monitoring:** Compare actual daily orders with forecasts to identify unexpected increases or decreases.
-- **City-level planning:** Give additional attention to cities with higher validation percentage errors.
-
-The forecasts should be used as planning estimates rather than fixed targets. Actual demand can change due to promotions, holidays, weather, service disruptions and other events not represented in the model features.
-
-#### 5.7 Limitations and future improvements
-
-The forecasting model has several limitations:
-
-- The available historical dataset covers a limited period and may not represent every future seasonal pattern.
-- Unexpected events, promotions, holidays and local operational changes may affect demand but are not explicitly represented in the current feature set.
-- Validation performance varies by city. Kochi and Lucknow have relatively high WAPE and require closer monitoring.
-- The June 2026 forecast is a historical project output, not a forecast for an upcoming month.
-- Forecast accuracy should be monitored by comparing predictions with actual orders as new data becomes available.
-
-Future improvements could include adding promotion and holiday information, testing additional forecasting algorithms, evaluating longer validation windows, and retraining the model regularly as new daily order data becomes available.
-
-#### 5.8 Phase 4 outcome
-
-Phase 4 delivers a reusable forecasting script, model-versus-baseline validation metrics, city-level validation metrics and the required 336-row forecast file.
-
-The Random Forest achieved a validation MAE of 10.74 orders and WAPE of 17.16%, improving on the seasonal-naive baseline. The final forecast covers 12 cities over June 1–28, 2026, with no missing or duplicate city-date records.
-
-The results provide a useful starting point for city-level demand planning, with additional monitoring recommended for cities where validation errors are higher.
 
 ### 6. Phase 5 – Retention Strategy and Voucher Optimization
 
-#### 6.1 Objective and business problem
+#### 6.1 Objective and business assumptions
 
-The objective of Phase 5 was to convert the churn predictions into an actionable customer-retention decision.
+The objective was to select Month 15 customers for ₹200 retention vouchers while maximizing estimated net value within the ₹2,00,000 monthly budget.
 
-A churn probability alone does not tell the marketing team which customers should receive a retention voucher. A customer may have a high churn probability but low order value, while another customer may have both a meaningful churn risk and higher potential business value.
+The decision combines predicted churn probability, estimated customer profit and assumed voucher effectiveness.
 
-The voucher strategy therefore combines three factors:
+| Business assumption | Value |
+|---|---:|
+| Voucher cost | ₹200 |
+| Monthly budget | ₹2,00,000 |
+| Voucher effectiveness | 30% |
+| Additional retention period | 6 months |
+| Profit margin | 25% |
+| Maximum vouchers | 1,000 |
 
-- Predicted probability of churn.
-- Estimated customer profit based on order value.
-- The assumed effectiveness and cost of a retention voucher.
+These are planning estimates, not experimentally confirmed outcomes.
 
-The aim is to prioritize customers with positive expected net value while respecting the monthly marketing budget.
+#### 6.2 Expected-value calculation and selection rule
 
-#### 6.2 Business assumptions
+Monthly profit is estimated as:
 
-The selection strategy uses the following business assumptions:
+`Monthly Profit = Order Value × 25%`
 
-| Parameter | Value | Explanation |
-| --- | ---: | --- |
-| Voucher cost | ₹200 | Cost of one customer voucher |
-| Monthly budget | ₹2,00,000 | Maximum monthly voucher expenditure |
-| Voucher effectiveness | 30% | Assumed probability that a voucher retains an at-risk customer |
-| Retention period | 6 months | Assumed additional customer retention period |
-| Profit margin | 25% | Assumed profit share of customer order value |
-| Maximum vouchers | 1,000 | Maximum number affordable within the budget |
+Expected retained profit is:
 
-These values are planning assumptions rather than experimentally measured business outcomes. The results depend on their accuracy and should be reviewed with actual marketing and finance data before a real campaign.
+`Expected Retained Profit = Churn Probability × 30% × 6 × Monthly Profit`
 
-#### 6.3 Expected customer value calculation
+Expected net value is:
 
-The Month 15 test dataset was joined with the customer-level churn predictions using `customer_id`. The join was validated as one-to-one, and the pipeline checked for missing predictions, missing required values and invalid churn probabilities.
+`Expected Net Value = Expected Retained Profit − ₹200`
 
-The estimated monthly profit for each customer was calculated as:
+Customers with positive expected net value are eligible. Eligible customers are ranked from highest to lowest expected net value, and up to 1,000 are selected. This ensures that voucher expenditure does not exceed the available budget.
 
-`Monthly Profit = Order Value × Profit Margin`
+The Month 15 customer and prediction datasets were joined using customer ID. The pipeline validates customer uniqueness, missing values and churn probabilities. It exports customer-level decisions, eligible customers, selection details and the final `voucher_list.csv`.
 
-The expected retained profit was calculated as:
+#### 6.3 Month 15 selection results
 
-`Expected Retained Profit = Churn Probability × Voucher Effectiveness × Retention Months × Monthly Profit`
-
-The expected net value was then calculated as:
-
-`Expected Net Value = Expected Retained Profit − Voucher Cost`
-
-For this project, the calculation uses a 25% profit margin, 30% voucher effectiveness, six months of assumed retention and a ₹200 voucher cost.
-
-A customer is considered eligible only when expected net value is greater than zero. Customers with zero or negative expected net value are excluded from voucher selection.
-
-This calculation is a simplified expected-value framework. It assumes the voucher effectiveness and retention period are applicable to the selected customers. It does not include campaign administration costs, discount redemption behaviour, customer-level differences in voucher response or uncertainty around future order value.
-
-#### 6.4 Voucher selection and budget control
-
-After calculating expected net value, eligible customers are sorted in descending order. The customers with the highest expected net value are selected first.
-
-The number of vouchers is limited by:
-
-`Maximum Vouchers = Monthly Budget ÷ Voucher Cost`
-
-With a ₹2,00,000 budget and a ₹200 voucher cost, the strategy can issue at most 1,000 vouchers.
-
-The selection process is:
-
-1. Calculate expected net value for every Month 15 customer.
-2. Keep only customers with positive expected net value.
-3. Sort eligible customers by expected net value, highest first.
-4. Select up to 1,000 customers.
-5. Calculate total voucher spending and remaining budget.
-6. Validate that the selected customer IDs are unique and total spending does not exceed the budget.
-
-The process produces three useful outputs:
-
-| Output file | Purpose |
-| --- | --- |
-| `outputs/retention_decisions.csv` | Customer-level value calculations |
-| `outputs/eligible_retention_customers.csv` | Customers with positive expected net value |
-| `outputs/voucher_selection_details.csv` | Ranked selected customers and selection details |
-| `outputs/voucher_list.csv` | Final customer ID list for voucher allocation |
-
-The final voucher list contains customer IDs only, making it suitable as a simple campaign selection file.
-
-#### 6.5 Month 15 voucher selection results
-
-The strategy was applied to all 8,763 customers in the Month 15 test dataset.
+The strategy was applied to all 8,763 Month 15 customers.
 
 | Measure | Result |
-| --- | ---: |
+|---|---:|
 | Customers analysed | 8,763 |
-| Customers with positive expected net value | 1,258 |
-| Customers selected | 1,000 |
-| Customers not selected from eligible group | 258 |
-| Voucher cost per customer | ₹200 |
-| Total voucher spending | ₹2,00,000 |
+| Eligible customers | 1,258 |
+| Selected customers | 1,000 |
+| Eligible but not selected | 258 |
+| Voucher spending | ₹2,00,000 |
 | Remaining budget | ₹0 |
-| Total expected net value of selected customers | ₹2,59,758.91 |
+| Expected net value | ₹2,59,758.91 |
 
-The strategy identified 1,258 customers with positive expected net value. Since the budget supports only 1,000 vouchers, the 1,000 highest-ranked eligible customers were selected.
+The 1,000 selected customers had the highest positive expected net values among eligible customers. The ₹2,59,758.91 is a scenario-based estimate under the business assumptions, not guaranteed or realized profit.
 
-The expected net value of ₹2,59,758.91 is the sum of the model-based expected net values for the selected customers under the stated assumptions. It is not guaranteed future profit or measured campaign revenue.
+#### 6.4 Sensitivity analysis
 
-The final selection contains 1,000 unique customer IDs and uses the full available voucher budget.
+Voucher effectiveness is uncertain, so the eligibility and selection calculations were repeated at five assumed effectiveness levels. Eligibility and customer rankings were recalculated for each scenario.
 
-#### 6.6 Sensitivity analysis
+| Effectiveness | Eligible | Selected | Budget Used | Expected Net Value |
+|---:|---:|---:|---:|---:|
+| 10% | 198 | 198 | ₹39,600 | ₹17,807.41 |
+| 20% | 709 | 709 | ₹1,41,800 | ₹1,13,277.63 |
+| 30% | 1,258 | 1,000 | ₹2,00,000 | ₹2,59,758.91 |
+| 40% | 1,801 | 1,000 | ₹2,00,000 | ₹4,13,011.87 |
+| 50% | 2,322 | 1,000 | ₹2,00,000 | ₹5,66,264.84 |
 
-Voucher effectiveness is uncertain. To understand how this assumption affects the strategy, five scenarios were evaluated: 10%, 20%, 30%, 40% and 50% effectiveness.
+At 10% and 20% effectiveness, fewer than 1,000 customers qualify, so the full budget is not used. At 30% and above, the budget limit restricts selection to 1,000 customers. The selected list overlaps the 30% base list by 19.8% at 10%, 70.9% at 20%, and 100% at both 40% and 50%.
 
-For each scenario, expected retained profit and expected net value were recalculated. Customer eligibility and ranking were also recalculated rather than keeping the original eligible list fixed.
+The results show that eligibility and estimated financial returns are sensitive to voucher effectiveness. The 30% assumption should be treated as a planning scenario until actual campaign evidence is available.
 
-| Assumed Effectiveness | Eligible Customers | Selected Customers | Budget Used | Overlap with 30% Base List | Expected Net Value |
-| ---: | ---: | ---: | ---: | ---: | ---: |
-| 10% | 198 | 198 | ₹39,600 | 19.80% | ₹17,807.41 |
-| 20% | 709 | 709 | ₹1,41,800 | 70.90% | ₹1,13,277.63 |
-| 30% | 1,258 | 1,000 | ₹2,00,000 | 100.00% | ₹2,59,758.91 |
-| 40% | 1,801 | 1,000 | ₹2,00,000 | 100.00% | ₹4,13,011.87 |
-| 50% | 2,322 | 1,000 | ₹2,00,000 | 100.00% | ₹5,66,264.84 |
+#### 6.5 Historical Month 14 evaluation
 
-At 10% effectiveness, only 198 customers have positive expected net value, so the entire budget is not required. At 20%, 709 customers qualify. At the base assumption of 30%, the number of eligible customers exceeds the budget capacity and the full 1,000 vouchers are allocated.
+The selection method was evaluated using 8,949 Month 14 customers, their actual next-month churn labels and out-of-sample churn probabilities.
 
-At higher assumed effectiveness levels, more customers become eligible, but the selection remains limited to 1,000 customers. The selected customer list has 100% overlap with the 30% base list in the 40% and 50% scenarios.
-
-The analysis shows that the estimated financial outcome and the number of eligible customers are sensitive to the assumed voucher effectiveness. The 30% assumption should therefore be treated as a scenario for planning, not as a proven response rate.
-
-#### 6.7 Historical Month 14 evaluation
-
-A historical evaluation was performed using Month 14 customers, their actual next-month churn labels and out-of-sample churn probabilities from the churn model.
-
-The evaluation followed the same expected-value calculation and voucher-selection rules used for Month 15. The historical test data contained 8,949 customers. The selected list was limited to 1,000 customers.
-
-| Measure | Historical result |
-| --- | ---: |
-| Month 14 customers evaluated | 8,949 |
+| Measure | Result |
+|---|---:|
 | Eligible customers | 1,003 |
 | Selected customers | 1,000 |
-| Actual churners among selected customers | 255 |
-| Selected customer churn rate | 25.50% |
+| Actual churners among selected | 255 |
+| Selected-group churn rate | 25.50% |
 | Overall Month 14 churn rate | 8.94% |
 | Estimated retained profit | ₹4,31,293.50 |
 | Voucher spending | ₹2,00,000 |
 | Estimated net value | ₹2,31,293.50 |
 
-The selected group had a 25.50% actual churn rate, compared with an overall Month 14 churn rate of approximately 8.94%. This indicates that the ranking strategy concentrated customers with a higher observed churn rate than the overall customer population.
+The selected group had a higher observed churn rate than the overall Month 14 population. Estimated retained profit was calculated for selected customers who actually churned, using the assumed voucher effectiveness, retention period and profit margin.
 
-The estimated retained profit was calculated for selected customers who actually churned, using their monthly profit, the assumed 30% voucher effectiveness and the six-month retention assumption. Voucher spending was then subtracted to calculate estimated net value.
+This is a retrospective scenario estimate. Actual churn labels cannot establish whether a voucher would have prevented cancellation.
 
-This is a retrospective scenario estimate. The actual churn labels show which selected customers churned, but they do not show whether those customers would have been retained if they had received a voucher.
+#### 6.6 Comparison with random allocation
 
-#### 6.8 Comparison with random allocation
+The ranked strategy was compared with 500 random selections of 1,000 Month 14 customers. The same business assumptions and value calculation were applied to every simulation.
 
-A random-allocation benchmark was created to assess whether ranking customers by expected net value provided a better estimated selection than choosing the same number of customers randomly.
+| Measure | Estimated Net Value |
+|---|---:|
+| Ranked strategy | ₹2,31,293.50 |
+| Average random selection | -₹1,00,151.36 |
+| Estimated advantage | ₹3,31,444.86 |
 
-The evaluation ran 500 random selection simulations. Each simulation selected 1,000 Month 14 customers and applied the same assumed voucher effectiveness, retention period, profit margin and voucher cost.
+The comparison supports ranking customers using churn risk and estimated value rather than selecting them randomly. However, this historical simulation is not a controlled experiment and does not prove that vouchers cause retention.
 
-| Measure | Result |
-| --- | ---: |
-| Strategy estimated net value | ₹2,31,293.50 |
-| Average random estimated net value | −₹1,00,151.36 |
-| Estimated advantage over random | ₹3,31,444.86 |
-| Number of random simulations | 500 |
+#### 6.7 Business recommendations, confidence and limitations
 
-Under the same assumptions, the ranked strategy produced a higher estimated net value than the average random selection.
+Marketing should prioritize customers with positive expected net value and use the ranking when eligible customers exceed the available budget. Campaigns should track voucher redemption, repeat orders, retention and realized contribution profit.
 
-This comparison supports the use of churn probability and customer value together when prioritizing retention spending. However, it remains a model-based historical comparison. It is not a controlled experiment and does not demonstrate the causal impact of vouchers.
+**Confidence assessment:** Confidence is moderate in the ranking as a customer-prioritisation method, based on the historical comparison and sensitivity analysis. Confidence is low in the exact financial return because voucher effectiveness and additional retention duration have not been experimentally verified.
 
-#### 6.9 Business recommendations
+Other limitations include the assumed 30% effectiveness, six-month retention period and fixed 25% profit margin. Future order values may change, and campaign administration costs are excluded.
 
-The results suggest the following actions for the FreshBox marketing team:
+A randomized treatment-and-control voucher pilot is recommended to measure incremental retention and profitability before scaling the strategy.
 
-- Prioritize customers with positive expected net value rather than selecting customers only by churn probability.
-- Rank eligible customers by expected net value when the number of eligible customers exceeds the available voucher budget.
-- Review the voucher effectiveness assumption using actual campaign response and redemption data.
-- Track voucher redemption, repeat orders, customer retention and realized profit after each campaign.
-- Compare voucher recipients with a suitable control group to estimate incremental retention.
-- Recalculate customer eligibility and expected value when updated churn predictions and order values become available.
+**Phase 5 outcome:** A reusable expected-value calculation, budget-constrained voucher list, five-scenario sensitivity analysis, historical evaluation and random-allocation comparison were delivered. Month 15 selection contains 1,000 unique customers within the ₹2,00,000 budget, with an estimated net value of ₹2,59,758.91 under the stated assumptions.
 
-A controlled randomized voucher experiment would provide stronger evidence about actual voucher effectiveness. It could compare retention and profitability among randomly assigned voucher and no-voucher groups.
-
-#### 6.10 Limitations
-
-The Phase 5 strategy has several limitations:
-
-- Voucher effectiveness of 30% is an assumption and has not been established through a randomized experiment.
-- The six-month retention period is also an assumption.
-- Monthly profit is estimated using order value and a fixed 25% margin.
-- Customer behaviour and future order values may change after the prediction date.
-- The historical evaluation estimates retained profit for actual churners under the assumed effectiveness; it does not measure actual voucher-driven retention.
-- The random benchmark uses 500 simulations and provides a comparison under the same assumptions, not proof of causal impact.
-- Campaign operating costs and other indirect costs are not included in the expected net value calculation.
-
-These limitations should be considered before using the selection list for a real marketing campaign.
-
-#### 6.11 Phase 5 outcome
-
-Phase 5 delivers a reusable customer-value calculation, budget-constrained voucher selection, a sensitivity analysis, and a historical comparison against random allocation.
-
-For Month 15, the strategy selected 1,000 customers from 1,258 eligible customers within the ₹2,00,000 budget. The expected net value under the base assumptions was ₹2,59,758.91.
-
-The Month 14 historical evaluation showed a 25.50% churn rate among selected customers, compared with 8.94% overall, and a higher estimated net value than the average random-allocation benchmark.
-
-The results provide a structured way to prioritize retention spending. Actual voucher effectiveness and incremental profit should be measured through a controlled campaign before treating the estimated returns as realized business outcomes.
 
 ### 7. Streamlit Application
 
