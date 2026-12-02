@@ -11,35 +11,17 @@ env/
 # Jupyter
 .ipynb_checkpoints/
 
-# Local settings and secrets
+# Local secrets
 .streamlit/secrets.toml
 
 # OS files
 .DS_Store
 
-# Raw datasets (download separately)
-data/raw/*.csv
-
-# Generated datasets
-data/processed/*.csv
-
-# Generated models
-models/*.joblib
-
-# Generated outputs
-outputs/*.csv
-
 # IDE settings
 .idea/
 .vscode/
-
-# Streamlit local configuration
-.streamlit/
 
 # Test and build cache
 .pytest_cache/
 .coverage
 *.log
-
-# Customer-level submission file
-/churn_test.csv

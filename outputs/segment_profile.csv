@@ -1,0 +1,6 @@
+customer_segment,active_months,avg_orders,avg_order_value,avg_skipped_weeks,avg_rating,avg_support_tickets,avg_delivery_delays,avg_payment_failures,avg_app_sessions
+High-Value,10.63,2.75,94130.81,1.32,3.68,0.22,0.17,0.07,7.57
+Inactive / Non-Purchasing,1.48,0.0,0.0,1.29,3.56,0.13,0.0,0.0,1.52
+Low-Engagement,6.43,1.72,1516.09,1.86,3.36,0.17,0.11,0.04,3.53
+Regular / Engaged,8.81,2.97,3451.94,0.96,3.7,0.26,0.26,0.05,8.57
+Service and Payment Problems,5.22,2.37,3660.77,1.21,3.43,0.51,0.19,0.42,5.55
