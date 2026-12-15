@@ -1,8 +1,10 @@
 # FreshBox Customer Intelligence & Retention Strategy
 
-
 **Author:** Vaidik Vala
-An end-to-end machine learning project that helps FreshBox understand customer behaviour, identify customers at risk of churning, recommend retention vouchers, and forecast daily orders across cities.
+
+An end-to-end machine learning project that helps FreshBox understand
+customer behaviour, identify customers at risk of churning,
+recommend retention vouchers, and forecast daily orders across cities.
 
 ## 1. Business Problem
 
