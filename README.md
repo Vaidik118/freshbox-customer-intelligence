@@ -294,3 +294,55 @@ See `requirements.txt` for pinned package versions.
 FreshBox Customer Intelligence combines customer segmentation, churn prediction, demand forecasting, and retention optimization in one reproducible machine learning project.
 
 The Streamlit application makes the results accessible to marketing and business teams, helping them explore customer risk, review retention recommendations, and understand city-level demand.
+
+
+---
+
+## April 2026 Follow-up (Month 16)
+
+A separate follow-up notebook extends the original capstone. The original notebook and its historical results are preserved.
+
+### Customer scoring
+
+| Item | Result |
+|---|---:|
+| Customers scored | 7,970 |
+| Selected model | HistGradientBoosting baseline |
+| Risk threshold | 0.17 |
+| Customers classified as At Risk | 988 |
+| At-risk share | 12.40% |
+
+### Voucher scenarios
+
+Both scenarios use a ₹200 voucher cost, 30% assumed voucher effectiveness, a 6-month retention period, and a ₹2,00,000 budget.
+
+| Metric | 25% profit margin | 20% profit margin |
+|---|---:|---:|
+| Eligible / selected customers | 921 | 652 |
+| Voucher spending | ₹1,84,200 | ₹1,30,400 |
+| Remaining budget | ₹15,800 | ₹69,600 |
+
+The 20% margin list is the updated follow-up output. The 25% list is retained for comparison. Voucher effectiveness is an assumption; these estimates do not prove causal voucher impact.
+
+### Hyderabad monetary correction
+
+Confirmed Hyderabad order and discount values for months 10, 11 and 12 that were stored in paise were converted to rupees by dividing by 100. Original values were retained in audit columns.
+
+- Confirmed records corrected: 2,899
+- Monthly activity records after cleaning: 153,346
+- Negative order values after correction: 0
+- Negative discount values after correction: 0
+- Discounts greater than order values: 0
+- Maximum corrected order value: ₹12,300
+- Average clustering ARI across tested seeds: 0.9973
+
+### Follow-up files
+
+- `notebooks/freshbox-followup-april-2026(15).ipynb`
+- `outputs/viva_predictions.csv`
+- `outputs/viva_voucher_list.csv` — 25% margin comparison
+- `outputs/viva_voucher_list_20_percent.csv` — updated 20% margin list
+- `task_notes.md`
+- `reports/FreshBox_Final_Fix_Report.md`
+
+The follow-up notebook is a separate analysis workflow and must be run independently with its required follow-up input data.
