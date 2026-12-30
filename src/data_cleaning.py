@@ -165,62 +165,336 @@ if __name__ == "__main__":
 
 def clean_monthly_activity():
     """
-    Reproduce the monthly activity cleaning steps
-    from the original FreshBox Phase 1 notebook.
+    Clean monthly activity data and correct the verified Hyderabad
+    paise-to-rupees records before date checks and IQR outlier analysis.
+
+    The correction is based on the exact two groups validated in the
+    April 2026 follow-up notebook:
+      - Group 1: 2,634 Hyderabad customer-months, months 10-12,
+        original order_value_inr > 100,000.
+      - Group 2: 265 remaining Hyderabad customer-months after Group 1
+        is divided by 100, where corrected order_value_inr > 15,000.
+
+    Original monetary values are retained for audit and rerun safety.
     """
 
     PROCESSED_DATA_DIR.mkdir(parents=True, exist_ok=True)
 
-    # 1. Load raw monthly activity data
+    # =====================================================
+    # 1. LOAD MONTHLY ACTIVITY DATA
+    # =====================================================
+
     monthly_raw_df = pd.read_csv(
         RAW_DATA_DIR / "monthly_activity.csv"
     )
 
     monthly_clean_df = monthly_raw_df.copy()
 
-    # 2. Remove exact duplicate rows
-    monthly_clean_df = monthly_clean_df.drop_duplicates()
+    # =====================================================
+    # 2. REMOVE EXACT DUPLICATE ROWS
+    # =====================================================
 
-    # 3. Convert last login date to datetime
+    monthly_clean_df = (
+        monthly_clean_df
+        .drop_duplicates()
+        .copy()
+    )
+
+    # =====================================================
+    # 3. PRESERVE ORIGINAL MONETARY VALUES
+    # =====================================================
+
+    monthly_clean_df["order_value_original"] = (
+        monthly_clean_df["order_value_inr"].copy()
+    )
+
+    monthly_clean_df["discount_original"] = (
+        monthly_clean_df["discount_used_inr"].copy()
+    )
+
+    # =====================================================
+    # 4. MAP CUSTOMERS TO CITIES
+    # =====================================================
+
+    customers_city_df = pd.read_csv(
+        RAW_DATA_DIR / "customers.csv",
+        usecols=["customer_id", "city"],
+        dtype={"customer_id": "string"}
+    )
+
+    customers_city_df["customer_id"] = (
+        customers_city_df["customer_id"]
+        .astype("string")
+        .str.strip()
+    )
+
+    customers_city_df["city"] = (
+        customers_city_df["city"]
+        .astype("string")
+        .str.strip()
+    )
+
+    if customers_city_df["customer_id"].duplicated().any():
+        raise ValueError(
+            "customers.csv contains duplicate customer IDs; "
+            "cannot safely map cities for the Hyderabad correction."
+        )
+
+    monthly_customer_ids = (
+        monthly_clean_df["customer_id"]
+        .astype("string")
+        .str.strip()
+    )
+
+    city_lookup = customers_city_df.set_index(
+        "customer_id"
+    )["city"]
+
+    customer_city = (
+        monthly_customer_ids.map(city_lookup)
+        .astype("string")
+        .str.strip()
+        .str.casefold()
+    )
+
+    hyderabad_mask = customer_city.eq("hyderabad").fillna(False)
+
+    target_month_mask = monthly_clean_df["month"].isin([10, 11, 12])
+
+    # =====================================================
+    # 5. FIRST CONFIRMED GROUP: 2,634 RECORDS
+    # =====================================================
+
+    # These are Hyderabad records from months 10-12 whose
+    # original order values were stored in paise.
+
+    first_paise_mask = (
+        hyderabad_mask
+        & target_month_mask
+        & (monthly_clean_df["order_value_original"] > 100000)
+    )
+
+    # Temporarily convert Group 1 to rupees. This is used to
+    # identify the second group using the same rule as the
+    # follow-up notebook's remaining-high-value investigation.
+
+    order_value_after_first = monthly_clean_df[
+        "order_value_original"
+    ].copy()
+
+    order_value_after_first.loc[first_paise_mask] = (
+        order_value_after_first.loc[first_paise_mask] / 100
+    )
+
+    # =====================================================
+    # 6. SECOND CONFIRMED GROUP: 265 RECORDS
+    # =====================================================
+
+    # After Group 1 correction, the remaining Hyderabad
+    # records above ₹15,000 were reviewed against historical
+    # customer value-per-order patterns in the follow-up notebook.
+    # The audited result contained 265 records, all in months 10-12.
+
+    second_paise_mask = (
+        hyderabad_mask
+        & ~first_paise_mask
+        & (order_value_after_first > 15000)
+    )
+
+    # The follow-up investigation confirmed that this second
+    # group also belongs only to months 10, 11 and 12.
+    if not monthly_clean_df.loc[
+        second_paise_mask, "month"
+    ].isin([10, 11, 12]).all():
+        raise ValueError(
+            "The remaining high-value Hyderabad group includes "
+            "records outside months 10-12. Review before correction."
+        )
+
+    # =====================================================
+    # 7. COMBINE AND VALIDATE BOTH GROUPS
+    # =====================================================
+
+    overlap_count = int(
+        (first_paise_mask & second_paise_mask).sum()
+    )
+
+    if overlap_count:
+        raise ValueError(
+            f"Hyderabad correction groups overlap: {overlap_count}"
+        )
+
+    all_paise_mask = first_paise_mask | second_paise_mask
+
+    first_count = int(first_paise_mask.sum())
+    second_count = int(second_paise_mask.sum())
+    total_count = int(all_paise_mask.sum())
+
+    print("\n" + "=" * 55)
+    print("HYDERABAD PAISE CORRECTION")
+    print("=" * 55)
+    print("First confirmed group:", first_count)
+    print("Second confirmed group:", second_count)
+    print("Overlapping records:", overlap_count)
+    print("Total confirmed records:", total_count)
+
+    # These counts come from the validated follow-up notebook.
+    # Stop instead of silently changing a different set of records.
+    if first_count != 2634:
+        raise ValueError(
+            f"Expected 2,634 records in Group 1; found {first_count}. "
+            "Check the raw dataset and customer-city mapping."
+        )
+
+    if second_count != 265:
+        raise ValueError(
+            f"Expected 265 records in Group 2; found {second_count}. "
+            "Check the raw dataset and the second-group investigation."
+        )
+
+    if total_count != 2899:
+        raise ValueError(
+            f"Expected 2,899 total corrected records; found {total_count}."
+        )
+
+    corrected_months = monthly_clean_df.loc[
+        all_paise_mask, "month"
+    ]
+
+    if not corrected_months.isin([10, 11, 12]).all():
+        raise ValueError(
+            "A selected record is outside Hyderabad months 10-12."
+        )
+
+    # =====================================================
+    # 8. APPLY CORRECTION USING ORIGINAL VALUES
+    # =====================================================
+
+    monthly_clean_df["hyderabad_paise_correction_flag"] = (
+        all_paise_mask.astype("int8")
+    )
+
+    monthly_clean_df["order_value_inr"] = np.where(
+        all_paise_mask,
+        monthly_clean_df["order_value_original"] / 100,
+        monthly_clean_df["order_value_original"]
+    )
+
+    monthly_clean_df["discount_used_inr"] = np.where(
+        all_paise_mask,
+        monthly_clean_df["discount_original"] / 100,
+        monthly_clean_df["discount_original"]
+    )
+
+    # =====================================================
+    # 9. VALIDATE ORIGINAL-TO-CORRECTED VALUES
+    # =====================================================
+
+    expected_order_values = (
+        monthly_clean_df.loc[
+            all_paise_mask, "order_value_original"
+        ] / 100
+    ).to_numpy(dtype=float)
+
+    actual_order_values = monthly_clean_df.loc[
+        all_paise_mask, "order_value_inr"
+    ].to_numpy(dtype=float)
+
+    if not np.allclose(
+        actual_order_values,
+        expected_order_values,
+        equal_nan=True
+    ):
+        raise ValueError(
+            "Order-value correction validation failed."
+        )
+
+    expected_discount_values = (
+        monthly_clean_df.loc[
+            all_paise_mask, "discount_original"
+        ] / 100
+    ).to_numpy(dtype=float)
+
+    actual_discount_values = monthly_clean_df.loc[
+        all_paise_mask, "discount_used_inr"
+    ].to_numpy(dtype=float)
+
+    if not np.allclose(
+        actual_discount_values,
+        expected_discount_values,
+        equal_nan=True
+    ):
+        raise ValueError(
+            "Discount correction validation failed."
+        )
+
+    if int(
+        monthly_clean_df[
+            "hyderabad_paise_correction_flag"
+        ].sum()
+    ) != 2899:
+        raise ValueError(
+            "Correction flag count does not equal 2,899."
+        )
+
+    print("\nCorrection successfully applied.")
+    print(
+        "Original order and discount values retained for auditing."
+    )
+
+    # =====================================================
+    # 10. CONVERT LAST LOGIN DATE TO DATETIME
+    # =====================================================
+
     monthly_clean_df["last_login_date"] = pd.to_datetime(
         monthly_clean_df["last_login_date"],
         format="%Y-%m-%d",
-        errors="coerce",
+        errors="coerce"
     )
 
-    # 4. Identify login dates outside expected date range
+    # =====================================================
+    # 11. IDENTIFY LOGIN DATES OUTSIDE EXPECTED DATE RANGE
+    # =====================================================
+
     login_date_range_mask = (
         (monthly_clean_df["last_login_date"] < "2025-01-01")
         | (monthly_clean_df["last_login_date"] > "2026-02-28")
     )
 
-    # Create login date status
     monthly_clean_df["last_login_date_status"] = "Valid"
 
     monthly_clean_df.loc[
         monthly_clean_df["last_login_date"].isna(),
-        "last_login_date_status",
+        "last_login_date_status"
     ] = "Missing"
 
     monthly_clean_df.loc[
         login_date_range_mask,
-        "last_login_date_status",
+        "last_login_date_status"
     ] = "Out of Range"
 
-    # 5. Identify login dates despite zero app sessions
+    # =====================================================
+    # 12. IDENTIFY LOGIN DATES DESPITE ZERO APP SESSIONS
+    # =====================================================
+
     zero_session_login_mask = (
         (monthly_clean_df["app_sessions"] == 0)
-        & (monthly_clean_df["last_login_date"].notna())
+        & monthly_clean_df["last_login_date"].notna()
     )
 
-    monthly_clean_df["last_login_date_zero_session_flag"] = "No"
+    monthly_clean_df[
+        "last_login_date_zero_session_flag"
+    ] = "No"
 
     monthly_clean_df.loc[
         zero_session_login_mask,
-        "last_login_date_zero_session_flag",
+        "last_login_date_zero_session_flag"
     ] = "Yes"
 
-    # 6. Identify login month mismatches
+    # =====================================================
+    # 13. IDENTIFY LOGIN MONTH MISMATCHES
+    # =====================================================
+
     activity_month = (
         pd.Period("2025-01", freq="M")
         + monthly_clean_df["month"]
@@ -240,10 +514,13 @@ def clean_monthly_activity():
 
     monthly_clean_df.loc[
         login_month_mismatch_mask,
-        "login_month_mismatch_flag",
+        "login_month_mismatch_flag"
     ] = "Yes"
 
-    # 7. Validate delivery delays
+    # =====================================================
+    # 14. VALIDATE DELIVERY DELAYS
+    # =====================================================
+
     negative_delays_mask = (
         monthly_clean_df["delivery_delays"] < 0
     )
@@ -252,10 +529,13 @@ def clean_monthly_activity():
 
     monthly_clean_df.loc[
         negative_delays_mask,
-        "delivery_delays_status",
+        "delivery_delays_status"
     ] = "Invalid"
 
-    # 8. Flag unusually high app sessions
+    # =====================================================
+    # 15. FLAG UNUSUALLY HIGH APP SESSIONS
+    # =====================================================
+
     high_sessions_mask = (
         monthly_clean_df["app_sessions"] > 40
     )
@@ -264,10 +544,13 @@ def clean_monthly_activity():
 
     monthly_clean_df.loc[
         high_sessions_mask,
-        "high_sessions_flag",
+        "high_sessions_flag"
     ] = "Yes"
 
-    # 9. Identify order value outliers using IQR
+    # =====================================================
+    # 16. IDENTIFY ORDER VALUE OUTLIERS USING IQR
+    # =====================================================
+
     Q1 = monthly_clean_df["order_value_inr"].quantile(0.25)
     Q3 = monthly_clean_df["order_value_inr"].quantile(0.75)
 
@@ -284,10 +567,13 @@ def clean_monthly_activity():
     monthly_clean_df["order_value_status"] = np.where(
         order_value_mask,
         "Outlier - Review",
-        "Within IQR Range",
+        "Within IQR Range"
     )
 
-    # 10. Identify discount outliers using IQR
+    # =====================================================
+    # 17. IDENTIFY DISCOUNT OUTLIERS USING IQR
+    # =====================================================
+
     Q1 = monthly_clean_df["discount_used_inr"].quantile(0.25)
     Q3 = monthly_clean_df["discount_used_inr"].quantile(0.75)
 
@@ -305,26 +591,38 @@ def clean_monthly_activity():
 
     monthly_clean_df.loc[
         discount_outlier_mask,
-        "discount_used_status",
+        "discount_used_status"
     ] = "Outlier - Review"
 
-    # 11. Identify missing average ratings
+    # =====================================================
+    # 18. IDENTIFY MISSING AVERAGE RATINGS
+    # =====================================================
+
     monthly_clean_df["avg_rating_missing_flag"] = "No"
 
     monthly_clean_df.loc[
         monthly_clean_df["avg_rating"].isna(),
-        "avg_rating_missing_flag",
+        "avg_rating_missing_flag"
     ] = "Yes"
 
-    # 12. Export cleaned dataset
+    # =====================================================
+    # 19. EXPORT CLEANED DATASET
+    # =====================================================
+
     output_path = (
         PROCESSED_DATA_DIR / "monthly_activity_cleaned.csv"
     )
 
-    monthly_clean_df.to_csv(output_path, index=False)
+    monthly_clean_df.to_csv(
+        output_path,
+        index=False
+    )
 
-    # 13. Validation summary
-    print("=" * 55)
+    # =====================================================
+    # 20. VALIDATION SUMMARY
+    # =====================================================
+
+    print("\n" + "=" * 55)
     print("MONTHLY ACTIVITY DATA CLEANING COMPLETED")
     print("=" * 55)
 
@@ -333,12 +631,19 @@ def clean_monthly_activity():
 
     print(
         "\nExact duplicate rows removed:",
-        len(monthly_raw_df) - len(monthly_clean_df),
+        len(monthly_raw_df) - len(monthly_clean_df)
     )
 
     print(
         "\nRemaining exact duplicates:",
-        monthly_clean_df.duplicated().sum(),
+        monthly_clean_df.duplicated().sum()
+    )
+
+    print("\nHyderabad paise correction flag:")
+    print(
+        monthly_clean_df[
+            "hyderabad_paise_correction_flag"
+        ].value_counts()
     )
 
     print("\nLast login date status:")
@@ -385,7 +690,6 @@ def clean_monthly_activity():
     print("\nSaved to:", output_path)
 
     return monthly_clean_df
-
 
 def audit_labels():
     """
