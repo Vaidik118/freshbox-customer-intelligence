@@ -217,6 +217,24 @@ def select_churn_threshold_by_f1(y_true, probabilities, thresholds=None):
     return float(thresholds[int(np.argmax(scores))])
 
 
+def fit_sigmoid_calibrator(base_model, X_calibration, y_calibration):
+    """Fit sigmoid probability calibration on a chronological calibration set."""
+    from sklearn.calibration import CalibratedClassifierCV
+    from sklearn.frozen import FrozenEstimator
+
+    if len(X_calibration) != len(y_calibration) or len(X_calibration) == 0:
+        raise ValueError("Calibration features and labels must have equal non-zero length.")
+    if pd.Series(y_calibration).nunique() < 2:
+        raise ValueError("Calibration labels must contain both classes.")
+
+    calibrator = CalibratedClassifierCV(
+        estimator=FrozenEstimator(base_model),
+        method="sigmoid",
+    )
+    calibrator.fit(X_calibration, y_calibration)
+    return calibrator
+
+
 def train_and_evaluate_models(churn_data):
     """
     Train and compare churn models, calibrate the selected
@@ -409,11 +427,11 @@ def train_and_evaluate_models(churn_data):
 
     base_gb_model = models["Gradient Boosting"]
 
-    calibrated_model = CalibratedClassifierCV(
-        estimator=FrozenEstimator(base_gb_model),
-        method="sigmoid"
+    calibrated_model = fit_sigmoid_calibrator(
+        base_gb_model,
+        X_calibration,
+        y_calibration,
     )
-    calibrated_model.fit(X_calibration, y_calibration)
 
     positive_class_index = list(calibrated_model.classes_).index(1)
 
@@ -684,11 +702,11 @@ def generate_month15_predictions(churn_data, model_results):
 
     final_base_model.fit(X_base, y_base)
 
-    final_calibrated_model = CalibratedClassifierCV(
-        estimator=FrozenEstimator(final_base_model),
-        method="sigmoid"
+    final_calibrated_model = fit_sigmoid_calibrator(
+        final_base_model,
+        X_cal,
+        y_cal,
     )
-    final_calibrated_model.fit(X_cal, y_cal)
 
     positive_class_index = list(
         final_calibrated_model.classes_
