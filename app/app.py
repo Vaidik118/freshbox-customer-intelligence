@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import joblib
 import pandas as pd
 import streamlit as st
 
@@ -39,6 +40,11 @@ def load_data():
         ),
         "feature_importance": pd.read_csv(
             PROJECT_ROOT / "outputs/churn_feature_importance.csv"
+        ),
+        "risk_threshold": float(
+            joblib.load(
+                PROJECT_ROOT / "models/final_churn_model.joblib"
+            ).get("threshold", 0.15)
         ),
     }
 
@@ -395,7 +401,7 @@ if search_button:
 
                 st.warning(
                     "This customer is classified as At Risk "
-                    "at the selected 0.15 churn threshold."
+                    f"at the selected {data['risk_threshold']:.3f} churn threshold."
                 )
 
             else:
