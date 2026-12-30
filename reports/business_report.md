@@ -15,13 +15,13 @@ The analysis identified five customer groups among 19,848 customers:
 
 | Customer Segment | Customers | Share | Historical Churn Rate |
 |---|---:|---:|---:|
-| Regular / Engaged | 8,671 | 43.69% | 18.89% |
-| Low-Engagement | 5,809 | 29.27% | 6.21% |
-| Payment & Support Problems | 1,890 | 9.52% | 9.63% |
+| Regular / Engaged | 8,671 | 43.69% | 6.21% |
+| Low-Engagement | 5,809 | 29.27% | 10.37% |
+| Payment & Support Problems | 1,890 | 9.52% | 18.89% |
 | Delivery & Support Problems | 3,247 | 16.36% | 18.65% |
-| Inactive / Non-Purchasing | 231 | 1.16% | 10.37% |
+| Inactive / Non-Purchasing | 231 | 1.16% | 9.63% |
 
-Regular / Engaged has the highest observed historical churn rate (18.89%), closely followed by Delivery & Support Problems (18.65%). The segment-level rates are descriptive and should be reviewed alongside the small subgroup counts and underlying cluster profiles. Low-Engagement customers may benefit from personalised offers and engagement campaigns.
+Payment & Support Problems has the highest observed historical churn rate (18.89%), followed closely by Delivery & Support Problems (18.65%). This supports targeted payment and customer-support fixes, together with delivery service recovery. Low-Engagement customers may benefit from personalised offers and engagement campaigns.
 
 **Churn risk**
 
