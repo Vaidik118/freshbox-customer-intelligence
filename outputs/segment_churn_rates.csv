@@ -1,6 +1,6 @@
 customer_segment,churned_next_month
-Regular / Engaged,6.21
-Low-Engagement,10.37
-Payment & Support Problems,18.89
+Regular / Engaged,18.89
+Low-Engagement,6.21
+Payment & Support Problems,9.63
 Delivery & Support Problems,18.65
-Inactive / Non-Purchasing,9.63
+Inactive / Non-Purchasing,10.37
