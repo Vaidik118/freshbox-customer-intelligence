@@ -4,7 +4,7 @@ import pytest
 from src.churn_prediction import select_churn_threshold_by_f1
 
 
-def test_threshold_selection_uses_supplied_validation_probabilities():
+def test_threshold_selection_prefers_higher_threshold_when_f1_ties():
     y_true = np.array([0, 1, 1, 0])
     probabilities = np.array([0.10, 0.80, 0.70, 0.20])
 
@@ -12,7 +12,10 @@ def test_threshold_selection_uses_supplied_validation_probabilities():
         y_true, probabilities, thresholds=[0.3, 0.5, 0.75]
     )
 
-    assert threshold == 0.3
+    # Thresholds 0.3 and 0.5 both achieve the best F1 score.
+    # The implementation deliberately chooses the higher threshold
+    # as the more conservative operating point.
+    assert threshold == 0.5
 
 
 def test_threshold_selection_rejects_out_of_range_probabilities():
@@ -25,7 +28,6 @@ def test_threshold_selection_rejects_out_of_range_probabilities():
 def test_threshold_selection_rejects_mismatched_lengths():
     with pytest.raises(ValueError, match="equal non-zero length"):
         select_churn_threshold_by_f1([0, 1], [0.2], thresholds=[0.5])
-
 
 
 def test_sigmoid_calibrator_returns_valid_probabilities():
