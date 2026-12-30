@@ -161,7 +161,11 @@ def prepare_segmentation_data():
     )
 
 from sklearn.cluster import KMeans
-from sklearn.metrics import silhouette_score
+from sklearn.metrics import (
+    silhouette_score,
+    davies_bouldin_score,
+    calinski_harabasz_score,
+)
 
 
 OUTPUT_DIR = PROJECT_ROOT / "outputs"
@@ -205,20 +209,32 @@ def run_kmeans_experiments():
         silhouette = silhouette_score(
             clustering_scaled_df,
             cluster_labels,
-            sample_size=3000,
+            sample_size=min(3000, len(clustering_scaled_df)),
             random_state=42
+        )
+        davies_bouldin = davies_bouldin_score(
+            clustering_scaled_df,
+            cluster_labels
+        )
+        calinski_harabasz = calinski_harabasz_score(
+            clustering_scaled_df,
+            cluster_labels
         )
 
         evaluation_results.append({
             "k": k,
             "inertia": inertia,
-            "silhouette_score": silhouette
+            "silhouette_score": silhouette,
+            "davies_bouldin_index": davies_bouldin,
+            "calinski_harabasz_score": calinski_harabasz,
         })
 
         print(
             f"K={k}, "
             f"Inertia={inertia:.2f}, "
-            f"Silhouette Score={silhouette:.4f}"
+            f"Silhouette={silhouette:.4f}, "
+            f"Davies-Bouldin={davies_bouldin:.4f}, "
+            f"Calinski-Harabasz={calinski_harabasz:.2f}"
         )
 
     evaluation_df = pd.DataFrame(evaluation_results)
@@ -669,7 +685,48 @@ def build_customer_personas():
         customer_persona_sheet
     )
 
-from sklearn.metrics import adjusted_rand_score
+from sklearn.metrics import (
+    adjusted_rand_score,
+    davies_bouldin_score,
+    calinski_harabasz_score,
+)
+
+
+def calculate_cluster_quality_metrics(features, labels):
+    """
+    Return complementary internal clustering-quality metrics.
+
+    Silhouette: higher is better.
+    Davies-Bouldin: lower is better.
+    Calinski-Harabasz: higher is better.
+    """
+    features = np.asarray(features)
+    labels = np.asarray(labels)
+
+    if features.ndim != 2:
+        raise ValueError("features must be a 2D array.")
+    if len(features) != len(labels):
+        raise ValueError("features and labels must have equal row counts.")
+    if len(np.unique(labels)) < 2:
+        raise ValueError("At least two clusters are required.")
+    if len(np.unique(labels)) >= len(labels):
+        raise ValueError("Number of clusters must be smaller than row count.")
+
+    silhouette = silhouette_score(
+        features,
+        labels,
+        sample_size=min(3000, len(features)),
+        random_state=42,
+    )
+    return {
+        "silhouette_score": float(silhouette),
+        "davies_bouldin_index": float(
+            davies_bouldin_score(features, labels)
+        ),
+        "calinski_harabasz_score": float(
+            calinski_harabasz_score(features, labels)
+        ),
+    }
 
 
 def check_clustering_stability():
@@ -724,10 +781,31 @@ def check_clustering_stability():
         "adjusted_rand_index"
     ].mean()
 
+    # Report cluster separation separately from seed stability.
+    # These quality metrics are calculated on the seed-21 K=5 assignment.
+    quality_metrics = calculate_cluster_quality_metrics(
+        clustering_scaled_df,
+        cluster_results[0],
+    )
+    quality_summary = pd.DataFrame([{
+        "n_clusters": 5,
+        **quality_metrics,
+    }])
+    quality_summary.to_csv(
+        OUTPUT_DIR / "kmeans_quality_k5.csv",
+        index=False,
+    )
+
     print("\nSEED COMPARISONS")
     print(stability_summary.to_string(index=False))
 
-    print("\nAverage ARI:", round(average_ari, 4))
+    print("\nAverage seed-to-seed ARI:", round(average_ari, 4))
+    print("\nK=5 cluster quality (seed 21):")
+    print(quality_summary.round(4).to_string(index=False))
+    print(
+        "\nInterpretation: ARI measures reproducibility across seeds; "
+        "it does not measure how clearly separated the clusters are."
+    )
 
     stability_summary.to_csv(
         OUTPUT_DIR / "kmeans_stability.csv",
