@@ -15,13 +15,13 @@ The analysis identified five customer groups among 19,848 customers:
 
 | Customer Segment | Customers | Share | Historical Churn Rate |
 |---|---:|---:|---:|
-| Regular / Engaged | 10,416 | 52.48% | 7.78% |
-| Low-Engagement | 6,103 | 30.75% | 10.46% |
-| Service and Payment Problems | 2,025 | 10.20% | 18.70% |
-| High-Value | 1,073 | 5.41% | 7.22% |
+| Regular / Engaged | 8,671 | 43.69% | 6.21% |
+| Low-Engagement | 5,809 | 29.27% | 10.37% |
+| Payment & Support Problems | 1,890 | 9.52% | 18.89% |
+| Delivery & Support Problems | 3,247 | 16.36% | 18.65% |
 | Inactive / Non-Purchasing | 231 | 1.16% | 9.63% |
 
-The Service and Payment Problems segment has the highest historical churn rate. This suggests that improving payment reliability, delivery experience, and customer support should be a priority. Low-Engagement customers may benefit from personalised offers and engagement campaigns.
+Payment & Support Problems has the highest observed historical churn rate (18.89%), closely followed by Delivery & Support Problems (18.65%). This supports targeted payment and customer-support fixes, together with delivery service recovery. Low-Engagement customers may benefit from personalised offers and engagement campaigns.
 
 **Churn risk**
 
@@ -61,10 +61,10 @@ These figures are assumption-based estimates. They do not prove that vouchers wo
 
 ### 4. Recommended Business Actions
 
-1. **Prioritise service recovery:** Investigate payment failures, delivery delays, and support complaints among the Service and Payment Problems segment.
+1. **Prioritise service recovery:** Investigate payment failures and support complaints in Payment & Support Problems, and delivery delays in Delivery & Support Problems.
 2. **Run targeted retention campaigns:** Start with the 1,000 selected customers, while tracking voucher use, repeat orders, and contribution margin.
 3. **Improve engagement:** Use personalised reminders and relevant offers for Low-Engagement customers.
-4. **Protect loyal customers:** Continue loyalty and referral programmes for Regular / Engaged customers and review premium benefits for High-Value customers.
+4. **Protect loyal customers:** Continue loyalty and referral programmes for Regular / Engaged customers, and monitor service quality across the delivery-problem group.
 5. **Use demand forecasts carefully:** Apply city-level forecasts to historical planning analysis and refresh the model with recent data before operational deployment.
 
 ### 5. Risks and Limitations
