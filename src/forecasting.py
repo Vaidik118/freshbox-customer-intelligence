@@ -524,8 +524,8 @@ def run_forecasting():
         "selected_by": "lowest validation WAPE among ML candidates",
         "validation_metrics": validation_metrics_df.to_dict("records"),
         "future_covariate_assumptions": {
-            "promotion_running": 0 when not supplied,
-            "public_holiday": 0 when not supplied,
+            "promotion_running": "0 when not supplied",
+            "public_holiday": "0 when not supplied",
             "active_subscribers": "carry forward latest known value",
         },
     }
