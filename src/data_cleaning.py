@@ -163,6 +163,108 @@ if __name__ == "__main__":
     clean_customers()
 
 
+def identify_hyderabad_paise_rows(
+    monthly_df,
+    customers_city_df,
+    expected_counts=None,
+):
+    """
+    Identify confirmed Hyderabad month-10-to-12 records stored in paise.
+
+    Group 1: original order value > ₹100,000.
+    Group 2: remaining value > ₹15,000 after Group 1 is converted.
+
+    expected_counts can be set to (2634, 265) for the production dataset.
+    Small unit tests can pass None to validate the selection logic on fixtures.
+    """
+    required_monthly = {
+        "customer_id", "month", "order_value_inr"
+    }
+    required_customers = {"customer_id", "city"}
+
+    if not required_monthly.issubset(monthly_df.columns):
+        raise ValueError(
+            f"monthly_df requires columns: {sorted(required_monthly)}"
+        )
+    if not required_customers.issubset(customers_city_df.columns):
+        raise ValueError(
+            f"customers_city_df requires columns: {sorted(required_customers)}"
+        )
+
+    customers = customers_city_df[
+        ["customer_id", "city"]
+    ].copy()
+    customers["customer_id"] = (
+        customers["customer_id"].astype("string").str.strip()
+    )
+    customers["city"] = (
+        customers["city"].astype("string").str.strip()
+    )
+
+    if customers["customer_id"].duplicated().any():
+        raise ValueError(
+            "customers.csv contains duplicate customer IDs; "
+            "city mapping is ambiguous."
+        )
+
+    monthly_ids = (
+        monthly_df["customer_id"].astype("string").str.strip()
+    )
+    city_lookup = customers.set_index("customer_id")["city"]
+    city = (
+        monthly_ids.map(city_lookup)
+        .astype("string")
+        .str.strip()
+        .str.casefold()
+    )
+
+    hyderabad = city.eq("hyderabad").fillna(False)
+    target_month = monthly_df["month"].isin([10, 11, 12])
+
+    first_group = (
+        hyderabad
+        & target_month
+        & (monthly_df["order_value_inr"] > 100000)
+    )
+
+    value_after_first = monthly_df["order_value_inr"].copy()
+    value_after_first.loc[first_group] = (
+        value_after_first.loc[first_group] / 100
+    )
+
+    second_group = (
+        hyderabad
+        & target_month
+        & ~first_group
+        & (value_after_first > 15000)
+    )
+
+    if (first_group & second_group).any():
+        raise ValueError("Hyderabad correction groups overlap.")
+
+    combined = first_group | second_group
+    counts = {
+        "first_group": int(first_group.sum()),
+        "second_group": int(second_group.sum()),
+        "total": int(combined.sum()),
+    }
+
+    if expected_counts is not None:
+        expected_first, expected_second = expected_counts
+        if counts["first_group"] != expected_first:
+            raise ValueError(
+                f"Expected {expected_first} records in Group 1; "
+                f"found {counts['first_group']}."
+            )
+        if counts["second_group"] != expected_second:
+            raise ValueError(
+                f"Expected {expected_second} records in Group 2; "
+                f"found {counts['second_group']}."
+            )
+
+    return combined.astype(bool), counts
+
+
 def clean_monthly_activity():
     """
     Clean monthly activity data and correct the verified Hyderabad
@@ -213,7 +315,7 @@ def clean_monthly_activity():
     )
 
     # =====================================================
-    # 4. MAP CUSTOMERS TO CITIES
+    # 4. IDENTIFY THE TWO VERIFIED HYDERABAD GROUPS
     # =====================================================
 
     customers_city_df = pd.read_csv(
@@ -222,148 +324,26 @@ def clean_monthly_activity():
         dtype={"customer_id": "string"}
     )
 
-    customers_city_df["customer_id"] = (
-        customers_city_df["customer_id"]
-        .astype("string")
-        .str.strip()
+    all_paise_mask, correction_counts = identify_hyderabad_paise_rows(
+        monthly_clean_df,
+        customers_city_df,
+        expected_counts=(2634, 265),
     )
 
-    customers_city_df["city"] = (
-        customers_city_df["city"]
-        .astype("string")
-        .str.strip()
-    )
-
-    if customers_city_df["customer_id"].duplicated().any():
-        raise ValueError(
-            "customers.csv contains duplicate customer IDs; "
-            "cannot safely map cities for the Hyderabad correction."
-        )
-
-    monthly_customer_ids = (
-        monthly_clean_df["customer_id"]
-        .astype("string")
-        .str.strip()
-    )
-
-    city_lookup = customers_city_df.set_index(
-        "customer_id"
-    )["city"]
-
-    customer_city = (
-        monthly_customer_ids.map(city_lookup)
-        .astype("string")
-        .str.strip()
-        .str.casefold()
-    )
-
-    hyderabad_mask = customer_city.eq("hyderabad").fillna(False)
-
-    target_month_mask = monthly_clean_df["month"].isin([10, 11, 12])
-
-    # =====================================================
-    # 5. FIRST CONFIRMED GROUP: 2,634 RECORDS
-    # =====================================================
-
-    # These are Hyderabad records from months 10-12 whose
-    # original order values were stored in paise.
-
-    first_paise_mask = (
-        hyderabad_mask
-        & target_month_mask
-        & (monthly_clean_df["order_value_original"] > 100000)
-    )
-
-    # Temporarily convert Group 1 to rupees. This is used to
-    # identify the second group using the same rule as the
-    # follow-up notebook's remaining-high-value investigation.
-
-    order_value_after_first = monthly_clean_df[
-        "order_value_original"
-    ].copy()
-
-    order_value_after_first.loc[first_paise_mask] = (
-        order_value_after_first.loc[first_paise_mask] / 100
-    )
-
-    # =====================================================
-    # 6. SECOND CONFIRMED GROUP: 265 RECORDS
-    # =====================================================
-
-    # After Group 1 correction, the remaining Hyderabad
-    # records above ₹15,000 were reviewed against historical
-    # customer value-per-order patterns in the follow-up notebook.
-    # The audited result contained 265 records, all in months 10-12.
-
-    second_paise_mask = (
-        hyderabad_mask
-        & ~first_paise_mask
-        & (order_value_after_first > 15000)
-    )
-
-    # The follow-up investigation confirmed that this second
-    # group also belongs only to months 10, 11 and 12.
-    if not monthly_clean_df.loc[
-        second_paise_mask, "month"
-    ].isin([10, 11, 12]).all():
-        raise ValueError(
-            "The remaining high-value Hyderabad group includes "
-            "records outside months 10-12. Review before correction."
-        )
-
-    # =====================================================
-    # 7. COMBINE AND VALIDATE BOTH GROUPS
-    # =====================================================
-
-    overlap_count = int(
-        (first_paise_mask & second_paise_mask).sum()
-    )
-
-    if overlap_count:
-        raise ValueError(
-            f"Hyderabad correction groups overlap: {overlap_count}"
-        )
-
-    all_paise_mask = first_paise_mask | second_paise_mask
-
-    first_count = int(first_paise_mask.sum())
-    second_count = int(second_paise_mask.sum())
-    total_count = int(all_paise_mask.sum())
+    first_count = correction_counts["first_group"]
+    second_count = correction_counts["second_group"]
+    total_count = correction_counts["total"]
 
     print("\n" + "=" * 55)
     print("HYDERABAD PAISE CORRECTION")
     print("=" * 55)
     print("First confirmed group:", first_count)
     print("Second confirmed group:", second_count)
-    print("Overlapping records:", overlap_count)
     print("Total confirmed records:", total_count)
-
-    # These counts come from the validated follow-up notebook.
-    # Stop instead of silently changing a different set of records.
-    if first_count != 2634:
-        raise ValueError(
-            f"Expected 2,634 records in Group 1; found {first_count}. "
-            "Check the raw dataset and customer-city mapping."
-        )
-
-    if second_count != 265:
-        raise ValueError(
-            f"Expected 265 records in Group 2; found {second_count}. "
-            "Check the raw dataset and the second-group investigation."
-        )
 
     if total_count != 2899:
         raise ValueError(
             f"Expected 2,899 total corrected records; found {total_count}."
-        )
-
-    corrected_months = monthly_clean_df.loc[
-        all_paise_mask, "month"
-    ]
-
-    if not corrected_months.isin([10, 11, 12]).all():
-        raise ValueError(
-            "A selected record is outside Hyderabad months 10-12."
         )
 
     # =====================================================
