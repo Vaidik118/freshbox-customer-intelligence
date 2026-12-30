@@ -361,12 +361,13 @@ if search_button:
 
             col1, col2, col3 = st.columns(3)
 
-            if segment is not None:
+            persona_mapping_available = not data["segments"].empty
 
+            if not persona_mapping_available:
+                persona = "Mapping not generated"
+            elif segment is not None:
                 persona = segment["customer_segment"]
-
             else:
-
                 persona = "No historical persona"
 
             col1.metric(
@@ -386,7 +387,16 @@ if search_button:
                 prediction["risk_status"]
             )
 
-            if persona == "No historical persona":
+            if not persona_mapping_available:
+
+                st.warning(
+                    "The corrected customer-level persona mapping has not "
+                    "been generated yet. Run `python run_pipeline.py` after "
+                    "placing the required source datasets in data/raw. Churn "
+                    "predictions and voucher decisions remain available."
+                )
+
+            elif persona == "No historical persona":
 
                 st.info(
                     "No historical monthly activity was available "
