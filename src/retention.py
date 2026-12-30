@@ -279,7 +279,12 @@ def evaluate_historical_retention(churn_data, model_results):
     y_test = churn_data["y_test"]
     churn_data_df = churn_data["churn_data_df"]
 
-    gb_model = model_results["gb_model"]
+    calibrated_model = model_results.get("calibrated_model")
+    if calibrated_model is None:
+        raise ValueError(
+            "Calibrated churn model is missing from model_results. "
+            "Run the updated temporal calibration workflow first."
+        )
 
     # Recover the original Month 14 test records
     historical_test_df = churn_data_df.loc[
@@ -296,10 +301,12 @@ def evaluate_historical_retention(churn_data, model_results):
     if not historical_test_df["month"].eq(14).all():
         raise ValueError("Historical test data is not Month 14.")
 
-    # Generate out-of-sample churn probabilities
-    positive_class_index = list(gb_model.classes_).index(1)
+    # Generate out-of-sample calibrated churn probabilities.
+    # The calibrator was fit on Month 12; Month 14 remains its
+    # untouched evaluation/retention-analysis period.
+    positive_class_index = list(calibrated_model.classes_).index(1)
 
-    month14_probabilities = gb_model.predict_proba(
+    month14_probabilities = calibrated_model.predict_proba(
         X_test
     )[:, positive_class_index]
 
