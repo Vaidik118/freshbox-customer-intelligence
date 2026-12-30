@@ -75,7 +75,8 @@ def run_pipeline():
     )
 
     generate_month15_predictions(
-        churn_data
+        churn_data,
+        model_results
     )
 
     # Create the exact Phase 3 submission file
