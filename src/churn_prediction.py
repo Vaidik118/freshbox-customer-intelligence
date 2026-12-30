@@ -626,114 +626,64 @@ def train_and_evaluate_models(churn_data):
 
 def generate_month15_predictions(churn_data, model_results):
     """
-    Train a Month 15 deployment model without using Month 14
-    to fit the base learner. Fit sigmoid calibration on Month 14
-    labels and apply the calibrated model to Month 15 customers.
+    Score Month 15 using the same calibrated estimator and threshold
+    that were evaluated on the chronological validation/test design.
+
+    Timeline:
+    - Base estimator training: snapshots <= 11
+    - Sigmoid calibration: snapshot 12
+    - Threshold selection: snapshot 13
+    - Unseen evaluation: snapshot 14
+    - Deployment scoring: Month 15
+
+    Keeping the same calibrated estimator and threshold avoids changing
+    the probability scale after threshold selection.
     """
 
     import joblib
     import numpy as np
 
-    from sklearn.ensemble import HistGradientBoostingClassifier
-    from sklearn.frozen import FrozenEstimator
-    from sklearn.calibration import CalibratedClassifierCV
-
     print("\n" + "=" * 60)
     print("PHASE 3: MONTH 15 CALIBRATED CHURN PREDICTIONS")
     print("=" * 60)
-
-    churn_data_df = churn_data["churn_data_df"].copy()
 
     test_df = pd.read_csv(
         PROCESSED_DATA_DIR / "test_features_cleaned.csv"
     )
 
-    # For deployment: train the base estimator on snapshots 3-13
-    # and reserve the most recent labelled snapshot (Month 14)
-    # exclusively for calibrating its probabilities.
-    base_train_mask = churn_data_df["snapshot_month"] < 14
-    calibration_mask = churn_data_df["snapshot_month"] == 14
+    calibrated_model = model_results.get("calibrated_model")
+    selected_threshold = model_results.get("selected_threshold")
 
-    X_base = churn_data_df.loc[
-        base_train_mask, FEATURE_COLUMNS
-    ].copy()
-    y_base = churn_data_df.loc[
-        base_train_mask, "churned_next_month"
-    ].copy()
-
-    X_cal = churn_data_df.loc[
-        calibration_mask, FEATURE_COLUMNS
-    ].copy()
-    y_cal = churn_data_df.loc[
-        calibration_mask, "churned_next_month"
-    ].copy()
-
-    rating_median = X_base["avg_rating"].median()
-
-    for dataframe in (X_base, X_cal):
-        dataframe["avg_rating"] = dataframe["avg_rating"].fillna(
-            rating_median
-        )
-        dataframe["avg_rating_missing_flag"] = (
-            dataframe["avg_rating_missing_flag"]
-            .map({"No": 0, "Yes": 1})
+    if calibrated_model is None or selected_threshold is None:
+        raise ValueError(
+            "Calibrated model or validation-selected threshold is missing. "
+            "Run train_and_evaluate_models() first."
         )
 
     X_month15 = test_df[FEATURE_COLUMNS].copy()
-    X_month15["avg_rating"] = X_month15["avg_rating"].fillna(
-        rating_median
+    rating_median = float(churn_data["rating_median"])
+
+    X_month15["avg_rating"] = (
+        X_month15["avg_rating"].fillna(rating_median)
     )
     X_month15["avg_rating_missing_flag"] = (
         X_month15["avg_rating_missing_flag"]
         .map({"No": 0, "Yes": 1})
     )
 
-    if X_base.isnull().any().any() or X_cal.isnull().any().any():
-        raise ValueError("Missing values remain in final churn training data.")
     if X_month15.isnull().any().any():
-        raise ValueError("Missing values remain in Month 15 features.")
-    if y_cal.nunique() < 2:
-        raise ValueError("Month 14 must contain both classes for calibration.")
+        raise ValueError(
+            "Missing values remain in Month 15 churn features."
+        )
 
-    final_base_model = HistGradientBoostingClassifier(
-        max_iter=200,
-        learning_rate=0.08,
-        max_leaf_nodes=15,
-        min_samples_leaf=30,
-        l2_regularization=1.0,
-        early_stopping=False,
-        random_state=42
-    )
-
-    print("Base training period: snapshots 3-13")
-    print("Base training shape:", X_base.shape)
-    print("Calibration period: snapshot month 14")
-    print("Calibration shape:", X_cal.shape)
-    print("Month 15 scoring shape:", X_month15.shape)
-
-    final_base_model.fit(X_base, y_base)
-
-    final_calibrated_model = fit_sigmoid_calibrator(
-        final_base_model,
-        X_cal,
-        y_cal,
-    )
-
-    positive_class_index = list(
-        final_calibrated_model.classes_
-    ).index(1)
-
-    churn_probabilities = final_calibrated_model.predict_proba(
+    positive_class_index = list(calibrated_model.classes_).index(1)
+    churn_probabilities = calibrated_model.predict_proba(
         X_month15
     )[:, positive_class_index]
 
-    selected_threshold = float(
-        model_results["selected_threshold"]
-    )
-
     predictions_df = pd.DataFrame({
         "customer_id": test_df["customer_id"].values,
-        "churn_probability": churn_probabilities
+        "churn_probability": churn_probabilities,
     })
 
     predictions_df["predicted_churn"] = (
@@ -743,47 +693,60 @@ def generate_month15_predictions(churn_data, model_results):
     predictions_df["risk_status"] = np.where(
         predictions_df["predicted_churn"] == 1,
         "At Risk",
-        "Not At Risk"
+        "Not At Risk",
     )
 
     predictions_df.to_csv(
         OUTPUT_DIR / "month15_churn_predictions.csv",
-        index=False
+        index=False,
     )
 
     model_bundle = {
-        "model": final_calibrated_model,
-        "base_model": final_base_model,
-        "calibration_method": "sigmoid",
+        "model": calibrated_model,
         "feature_columns": FEATURE_COLUMNS,
-        "threshold": selected_threshold,
-        "rating_median": float(rating_median),
+        "threshold": float(selected_threshold),
+        "rating_median": rating_median,
         "model_name": "Calibrated HistGradientBoostingClassifier",
-        "base_training_max_snapshot_month": 13,
-        "calibration_snapshot_month": 14,
+        "calibration_method": "sigmoid",
+        "base_training_max_snapshot_month": 11,
+        "calibration_snapshot_month": 12,
+        "threshold_selection_snapshot_month": 13,
+        "evaluation_snapshot_month": 14,
     }
 
     joblib.dump(
         model_bundle,
-        PROJECT_ROOT / "models" / "final_churn_model.joblib"
+        PROJECT_ROOT / "models" / "final_churn_model.joblib",
     )
 
-    print("\nMONTH 15 CALIBRATED RISK DISTRIBUTION")
+    if len(predictions_df) != len(test_df):
+        raise ValueError(
+            "Not every Month 15 customer received a churn prediction."
+        )
+    if not predictions_df["customer_id"].is_unique:
+        raise ValueError(
+            "Duplicate customer IDs in Month 15 predictions."
+        )
+    if not predictions_df["churn_probability"].between(0, 1).all():
+        raise ValueError(
+            "Invalid calibrated churn probabilities detected."
+        )
+    if predictions_df["risk_status"].isna().any():
+        raise ValueError(
+            "Missing risk status in Month 15 predictions."
+        )
+
+    print("\nBase estimator training cutoff: Month 11")
+    print("Calibration snapshot: Month 12")
+    print("Threshold selection snapshot: Month 13")
+    print("Untouched evaluation snapshot: Month 14")
+    print("Selected threshold:", round(float(selected_threshold), 4))
+    print("\nMonth 15 risk distribution:")
     print(predictions_df["risk_status"].value_counts())
     print(
         "\nAverage calibrated churn probability:",
-        round(float(predictions_df["churn_probability"].mean()), 6)
+        round(float(predictions_df["churn_probability"].mean()), 6),
     )
-    print("Selected threshold:", round(selected_threshold, 4))
-
-    if len(predictions_df) != len(test_df):
-        raise ValueError("Not every Month 15 customer received a prediction.")
-    if not predictions_df["customer_id"].is_unique:
-        raise ValueError("Duplicate customer IDs in Month 15 predictions.")
-    if not predictions_df["churn_probability"].between(0, 1).all():
-        raise ValueError("Invalid calibrated churn probabilities detected.")
-    if predictions_df["risk_status"].isna().any():
-        raise ValueError("Missing risk status in Month 15 predictions.")
-
     print("\nMONTH 15 CALIBRATED PREDICTION VALIDATION PASSED")
+
     return predictions_df
