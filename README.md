@@ -2,9 +2,7 @@
 
 **Author:** Vaidik Vala
 
-An end-to-end machine learning project that helps FreshBox understand
-customer behaviour, identify customers at risk of churning,
-recommend retention vouchers, and forecast daily orders across cities.
+An end-to-end machine learning project that helps FreshBox understand customer behaviour, identify customers at risk of churning, recommend retention vouchers, and forecast daily orders across cities.
 
 ## 1. Business Problem
 
@@ -20,7 +18,8 @@ This project addresses five business questions:
 
 ## 2. Project Features
 
-- Customer data cleaning and quality checks.
+- Customer data cleaning and data-quality checks.
+- Hyderabad monetary-unit correction with original-value audit columns.
 - Customer segmentation using K-Means clustering.
 - Churn prediction using machine learning.
 - Daily city-level order forecasting.
@@ -31,7 +30,7 @@ This project addresses five business questions:
 
 ### Phase 1 – Data Cleaning
 
-Audited and cleaned five datasets:
+The pipeline audits and processes five datasets:
 
 - Customer information
 - Monthly customer activity
@@ -39,52 +38,101 @@ Audited and cleaned five datasets:
 - Daily city orders
 - Month 15 test features
 
-Preserved missing values and created data-quality indicators where appropriate.
+Key results from the latest complete pipeline run:
+
+| Data-quality check | Result |
+|---|---:|
+| Customer records | 20,447 |
+| Monthly activity rows before cleaning | 153,656 |
+| Monthly activity rows after duplicate removal | 153,346 |
+| Exact duplicate monthly rows removed | 310 |
+| Hyderabad records corrected from paise to rupees | 2,899 |
+| Daily city-order rows after cleaning | 6,192 |
+| Cities covered | 12 |
+| Month 15 customer records | 8,763 |
+
+#### Hyderabad monetary correction
+
+The investigation identified two confirmed groups of Hyderabad customer-month records in months 10–12 (October–December 2025) whose order and discount amounts were stored in paise rather than rupees:
+
+- Group 1: 2,634 records.
+- Group 2: 265 records.
+- Total: 2,899 records.
+
+Both `order_value_inr` and `discount_used_inr` are divided by 100 for those confirmed records. Original values are preserved in `order_value_original` and `discount_original`, and `hyderabad_paise_correction_flag` identifies corrected rows.
+
+The correction runs before IQR outlier analysis and customer-level feature aggregation. The pipeline validates the selected groups and stops if the audited counts do not match.
 
 ### Phase 2 – Customer Segmentation
 
-Used K-Means clustering with RobustScaler.
+Used K-Means clustering with RobustScaler and nine customer-behaviour features.
 
-Five customer personas were identified:
+Five personas are assigned from the observed cluster profiles. Persona counts and percentages are calculated from the current cluster assignments rather than fixed historical values.
+
+#### Latest corrected persona distribution
 
 | Customer Segment | Customers | Share |
 |---|---:|---:|
-| Regular / Engaged | 10,416 | 52.48% |
-| Low-Engagement | 6,103 | 30.75% |
-| Service and Payment Problems | 2,025 | 10.20% |
-| High-Value | 1,073 | 5.41% |
+| Regular / Engaged | 8,671 | 43.69% |
+| Low-Engagement | 5,809 | 29.27% |
+| Payment & Support Problems | 1,890 | 9.52% |
+| Delivery & Support Problems | 3,247 | 16.36% |
 | Inactive / Non-Purchasing | 231 | 1.16% |
+| **Total** | **19,848** | **100.00%** |
 
-Average seed-to-seed Adjusted Rand Index: 0.9978.
+The labels are assigned from cluster behaviour. The corrected monetary values changed the cluster profiles, so the current personas and counts differ from the original pre-correction analysis.
+
+#### Churn rate by persona
+
+| Customer Segment | Month 14 churn rate |
+|---|---:|
+| Payment & Support Problems | 18.89% |
+| Delivery & Support Problems | 18.65% |
+| Low-Engagement | 10.37% |
+| Inactive / Non-Purchasing | 9.63% |
+| Regular / Engaged | 6.21% |
+
+Average seed-to-seed Adjusted Rand Index (ARI): **0.9973**.
+
+The K-Means experiments evaluated K=2 through K=10. K=4 had a higher sampled silhouette score (0.2410) than K=5 (0.2061). K=5 was retained to support the five-persona business interpretation; the silhouette result indicates that cluster separation is modest and personas should be interpreted alongside their behavioural profiles.
 
 ### Phase 3 – Churn Prediction
 
-Compared three models:
+Compared three classifiers:
 
 - Logistic Regression
 - Random Forest
-- HistGradientBoostingClassifier
+- HistGradientBoostingClassifier (shown as “Gradient Boosting” in the pipeline comparison output)
 
-Selected HistGradientBoostingClassifier.
+Selected HistGradientBoostingClassifier based on validation PR-AUC.
 
-Month 14 test performance:
+The data was split chronologically:
+
+| Split | Records |
+|---|---:|
+| Training | 91,190 |
+| Validation | 18,531 |
+| Month 14 test | 8,949 |
+
+#### Latest Month 14 test performance
 
 | Metric | Result |
 |---|---:|
-| ROC-AUC | 0.8016 |
-| PR-AUC | 0.3175 |
-| Precision | 0.2970 |
-| Recall | 0.4875 |
-| F1-score | 0.3691 |
-| Accuracy | 0.8510 |
+| ROC-AUC | 0.8008 |
+| PR-AUC | 0.3137 |
+| Precision | 0.2955 |
+| Recall | 0.4850 |
+| F1-score | 0.3673 |
+| Accuracy | 0.8506 |
 
-The model was retrained on all historical labelled records to predict Month 15 churn risk.
+The final model was retrained on all historical labelled records to predict Month 15 churn risk.
 
-Month 15 results:
+#### Month 15 scoring
 
-- Customers analysed: 8,763
-- Customers classified as At Risk: 1,306
-- At-risk share: 14.9%
+- Customers scored: 8,763
+- Customers classified as At Risk: 1,320
+- At-risk share: 15.06%
+- Average predicted churn probability: 7.97%
 
 ### Phase 4 – Order Forecasting
 
@@ -104,37 +152,49 @@ Validation period: May 4–31, 2026.
 
 Generated 336 city-date predictions for June 1–28, 2026, covering 12 cities.
 
-**Note:** The June 2026 forecast is historical project analysis, not a current future forecast.
+**Note:** The June 2026 forecast is a historical project output, not a current future forecast.
 
 ### Phase 5 – Retention Strategy
+
+The retention workflow uses churn probability and business assumptions to estimate expected retention value and select voucher recipients within the budget.
 
 Business assumptions:
 
 | Parameter | Value |
 |---|---:|
 | Voucher cost | ₹200 |
-| Monthly voucher budget | ₹2,00,000 |
+| Voucher budget | ₹2,00,000 |
 | Assumed voucher effectiveness | 30% |
 | Retention period | 6 months |
 | Profit margin | 25% |
 | Maximum vouchers | 1,000 |
 
-Month 15 retention selection:
+#### Latest Month 15 voucher selection
 
-- Eligible customers: 1,258
-- Selected customers: 1,000
-- Budget used: ₹2,00,000
-- Expected net value: ₹2,59,758.91
+| Metric | Result |
+|---|---:|
+| Eligible customers | 1,259 |
+| Selected customers | 1,000 |
+| Voucher spending | ₹2,00,000 |
+| Remaining budget | ₹0 |
+| Modelled expected net value at 30% effectiveness | ₹2,66,583.60 |
 
-Historical Month 14 evaluation:
+#### Historical Month 14 retention evaluation
 
-- Customers selected: 1,000
-- Actual churners among selected customers: 255
-- Selected customer churn rate: 25.50%
-- Overall Month 14 churn rate: 8.94%
-- Estimated net value: ₹2,31,293.50
+| Metric | Result |
+|---|---:|
+| Customers evaluated | 8,949 |
+| Eligible customers | 969 |
+| Selected customers | 969 |
+| Actual churners among selected customers | 248 |
+| Selected-customer churn rate | 25.59% |
+| Overall Month 14 churn rate | 8.94% |
+| Estimated retained profit | ₹4,19,882.40 |
+| Voucher spending | ₹1,93,800 |
+| Estimated net value | ₹2,26,082.40 |
+| Average random-selection net value | -₹97,068.30 |
 
-These financial results are estimates based on assumed voucher effectiveness. They do not establish a causal voucher impact.
+These financial results are estimates based on assumed voucher effectiveness. The comparison with random selection is a historical model-based evaluation; it does not establish a causal voucher impact.
 
 ## 4. Streamlit Application
 
@@ -210,11 +270,11 @@ Place these five CSV files inside `data/raw/`:
 - `daily_city_orders.csv`
 - `test_features.csv`
 
-The raw datasets should be obtained from the approved dataset source.
+The raw datasets should be obtained from the approved dataset source. Do not redistribute customer-level data publicly unless the data owner has explicitly permitted it.
 
 ## 7. Installation
 
-Python 3.12 is the tested environment.
+Python 3.12 is the project's documented environment.
 
 Clone the repository:
 
@@ -252,7 +312,7 @@ This single command executes all five phases:
 4. Order forecasting
 5. Retention and voucher selection
 
-It regenerates the processed datasets, model files, and output CSVs.
+It regenerates the processed datasets, model files, and output CSVs. The Hyderabad paise correction is part of the monthly cleaning step and is applied before segmentation.
 
 ## 9. Run the Streamlit Application
 
@@ -287,6 +347,7 @@ See `requirements.txt` for pinned package versions.
 - Historical retention results do not prove causal voucher impact.
 - Forecast results represent the specified historical validation and forecast periods.
 - Some Month 15 customers do not have a matching historical segmentation record.
+- K-Means stability across random seeds does not mean that all clusters are strongly separated; the K=5 silhouette score was 0.2061.
 - Unusual customer-value records should be reviewed before making financial decisions.
 
 ## 12. Conclusion
@@ -295,12 +356,11 @@ FreshBox Customer Intelligence combines customer segmentation, churn prediction,
 
 The Streamlit application makes the results accessible to marketing and business teams, helping them explore customer risk, review retention recommendations, and understand city-level demand.
 
-
 ---
 
 ## April 2026 Follow-up (Month 16)
 
-A separate follow-up notebook extends the original capstone. The original notebook and its historical results are preserved.
+A separate follow-up notebook extends the original capstone. It is a separate analysis workflow and is not run by `run_pipeline.py`. Its outputs should be interpreted independently from the latest five-phase pipeline results above.
 
 ### Customer scoring
 
@@ -326,14 +386,13 @@ The 20% margin list is the updated follow-up output. The 25% list is retained fo
 
 ### Hyderabad monetary correction
 
-Confirmed Hyderabad order and discount values for months 10, 11 and 12 that were stored in paise were converted to rupees by dividing by 100. Original values were retained in audit columns.
+The same confirmed Hyderabad monetary issue was investigated in the follow-up workflow:
 
 - Confirmed records corrected: 2,899
 - Monthly activity records after cleaning: 153,346
 - Negative order values after correction: 0
 - Negative discount values after correction: 0
 - Discounts greater than order values: 0
-- Maximum corrected order value: ₹12,300
 - Average clustering ARI across tested seeds: 0.9973
 
 ### Follow-up files
@@ -344,5 +403,3 @@ Confirmed Hyderabad order and discount values for months 10, 11 and 12 that were
 - `outputs/viva_voucher_list_20_percent.csv` — updated 20% margin list
 - `task_notes.md`
 - `reports/FreshBox_Final_Fix_Report.md`
-
-The follow-up notebook is a separate analysis workflow and must be run independently with its required follow-up input data.
