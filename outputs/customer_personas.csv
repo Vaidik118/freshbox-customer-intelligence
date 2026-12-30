@@ -1,6 +1,6 @@
 customer_segment,customer_count,customer_percentage,business_action,churned_next_month
-Regular / Engaged,8671,43.69,Loyalty rewards and referral campaigns,6.21
-Low-Engagement,5809,29.27,Personalized offers and engagement campaigns,10.37
-Payment & Support Problems,1890,9.52,Improve payment reliability and customer support,18.89
+Regular / Engaged,8671,43.69,Loyalty rewards and referral campaigns,18.89
+Low-Engagement,5809,29.27,Personalized offers and engagement campaigns,6.21
+Payment & Support Problems,1890,9.52,Improve payment reliability and customer support,9.63
 Delivery & Support Problems,3247,16.36,Improve delivery reliability and service recovery,18.65
-Inactive / Non-Purchasing,231,1.16,Re-engagement campaigns,9.63
+Inactive / Non-Purchasing,231,1.16,Re-engagement campaigns,10.37
