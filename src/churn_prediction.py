@@ -210,11 +210,22 @@ def select_churn_threshold_by_f1(y_true, probabilities, thresholds=None):
     if len(thresholds) == 0 or ((thresholds < 0) | (thresholds > 1)).any():
         raise ValueError("Threshold candidates must be non-empty and within [0, 1].")
 
+    if not np.isfinite(thresholds).all():
+        raise ValueError("Threshold candidates must be finite.")
+
     scores = [
         f1_score(y_true, probabilities >= threshold, zero_division=0)
         for threshold in thresholds
     ]
-    return float(thresholds[int(np.argmax(scores))])
+    best_score = max(scores)
+    # In an F1 tie, prefer the higher threshold as the more conservative
+    # operating point (fewer customers are flagged at risk).
+    best_positions = [
+        index for index, score in enumerate(scores)
+        if np.isclose(score, best_score)
+    ]
+    best_position = max(best_positions, key=lambda index: thresholds[index])
+    return float(thresholds[best_position])
 
 
 def fit_sigmoid_calibrator(base_model, X_calibration, y_calibration):
