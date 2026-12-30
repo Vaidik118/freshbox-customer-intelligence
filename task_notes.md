@@ -99,14 +99,15 @@ were retained in order_value_original and discount_original for audit purposes.
 
 ### Updated customer personas
 
+Persona names are assigned from the observed K=5 behavioural profiles rather than fixed cluster IDs. The cluster with no orders is classified as Inactive / Non-Purchasing; payment-failure and delivery-delay groups are identified from their corresponding features; the remaining clusters are ranked by engagement.
+
 ```text
-            customer_segment  customer_count  customer_percentage
-           Regular / Engaged            1890                 9.52
-              Low-Engagement            8671                43.69
-Service and Payment Problems             231                 1.16
-                  High-Value            3247                16.36
-   Inactive / Non-Purchasing            5809                29.27
+              customer_segment  customer_count  customer_percentage
+             Regular / Engaged            8671                43.69
+                Low-Engagement            5809                29.27
+     Payment & Support Problems            1890                 9.52
+   Delivery & Support Problems            3247                16.36
+     Inactive / Non-Purchasing             231                 1.16
 ```
 
-Corrected values were applied before IQR review and customer-level aggregation, so the
-updated personas use rupee values rather than paise values.
+The pre-correction customer-level assignment snapshots have been removed because they do not represent the April paise-corrected clustering run. Regenerate `outputs/candidate_cluster_assignments.csv` and `outputs/customer_segments_final.csv` by running `python run_pipeline.py` before using customer-level persona assignments.
