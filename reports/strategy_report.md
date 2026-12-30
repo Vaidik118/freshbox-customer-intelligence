@@ -158,7 +158,7 @@ The final model assigned 19,848 customers to five personas. Cluster numbers are 
 | Delivery & Support Problems | 3,247 (16.36%) | 0.52 average delivery delays and 0.47 support tickets | 18.65% | Delivery reliability and service recovery |
 | Inactive / Non-Purchasing | 231 (1.16%) | 1.48 active months and zero average orders | 10.37% | Re-engagement campaigns |
 
-The Month 14 churn analysis covered 8,949 unique customers, all matched to a persona. Regular / Engaged had the highest observed churn rate (18.89%), followed closely by Delivery & Support Problems (18.65%). These historical rates describe groups; they are not individual future churn probabilities or evidence of causation. The unexpectedly high rate in the Regular / Engaged group should be interpreted with the cluster profile and investigated before targeted campaigns are designed.
+The Month 14 churn analysis covered 8,949 unique customers, all matched to a persona. Payment & Support Problems had the highest observed churn rate (18.89%), followed closely by Delivery & Support Problems (18.65%). These historical rates describe groups; they are not individual future churn probabilities or evidence of causation.
 
 The old High-Value label was removed after the paise correction and profile review: that cluster was characterised by elevated delivery delays, not high order value. The corrected five-persona output reports rupee-denominated order values.
 
