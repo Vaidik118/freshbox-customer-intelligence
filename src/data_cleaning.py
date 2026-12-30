@@ -265,6 +265,46 @@ def identify_hyderabad_paise_rows(
     return combined.astype(bool), counts
 
 
+def apply_paise_correction(monthly_df, correction_mask):
+    """
+    Apply the paise-to-rupees conversion while retaining source values.
+
+    If the original audit columns already exist, reuse them so rerunning
+    the helper does not divide already-corrected values a second time.
+    """
+    corrected_df = monthly_df.copy()
+    mask = np.asarray(correction_mask, dtype=bool)
+
+    if len(mask) != len(corrected_df):
+        raise ValueError(
+            "Correction mask length must match the monthly dataset."
+        )
+
+    original_order = (
+        corrected_df["order_value_original"].copy()
+        if "order_value_original" in corrected_df.columns
+        else corrected_df["order_value_inr"].copy()
+    )
+    original_discount = (
+        corrected_df["discount_original"].copy()
+        if "discount_original" in corrected_df.columns
+        else corrected_df["discount_used_inr"].copy()
+    )
+
+    corrected_df["order_value_original"] = original_order
+    corrected_df["discount_original"] = original_discount
+    corrected_df["hyderabad_paise_correction_flag"] = mask.astype("int8")
+
+    corrected_df["order_value_inr"] = np.where(
+        mask, original_order / 100, original_order
+    )
+    corrected_df["discount_used_inr"] = np.where(
+        mask, original_discount / 100, original_discount
+    )
+
+    return corrected_df
+
+
 def clean_monthly_activity():
     """
     Clean monthly activity data and correct the verified Hyderabad
@@ -347,23 +387,12 @@ def clean_monthly_activity():
         )
 
     # =====================================================
-    # 8. APPLY CORRECTION USING ORIGINAL VALUES
+    # 8. APPLY CORRECTION AND PRESERVE AUDIT VALUES
     # =====================================================
 
-    monthly_clean_df["hyderabad_paise_correction_flag"] = (
-        all_paise_mask.astype("int8")
-    )
-
-    monthly_clean_df["order_value_inr"] = np.where(
+    monthly_clean_df = apply_paise_correction(
+        monthly_clean_df,
         all_paise_mask,
-        monthly_clean_df["order_value_original"] / 100,
-        monthly_clean_df["order_value_original"]
-    )
-
-    monthly_clean_df["discount_used_inr"] = np.where(
-        all_paise_mask,
-        monthly_clean_df["discount_original"] / 100,
-        monthly_clean_df["discount_original"]
     )
 
     # =====================================================
