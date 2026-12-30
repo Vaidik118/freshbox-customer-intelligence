@@ -330,6 +330,79 @@ def run_kmeans_experiments():
         cluster_k3_profile,
         cluster_k5_profile
     )
+def map_cluster_ids_to_personas(cluster_profile):
+    """
+    Map arbitrary K-Means cluster IDs to behavioural persona names.
+
+    The mapping is derived from the observed cluster means. It does not
+    assume that a particular numeric cluster ID always means the same thing.
+    """
+    required_features = [
+        "active_months",
+        "avg_orders",
+        "avg_order_value",
+        "avg_app_sessions",
+        "avg_payment_failures",
+        "avg_delivery_delays",
+    ]
+    missing = [col for col in required_features if col not in cluster_profile.columns]
+    if missing:
+        raise ValueError(f"Cluster profile is missing required features: {missing}")
+    if cluster_profile.index.has_duplicates or len(cluster_profile) != 5:
+        raise ValueError("Persona mapping requires exactly five unique K-Means clusters.")
+
+    # Lowest purchasing activity identifies the inactive / non-purchasing group.
+    inactive_cluster = (
+        cluster_profile
+        .sort_values(
+            ["avg_orders", "avg_order_value", "active_months"],
+            ascending=True
+        )
+        .index[0]
+    )
+    remaining_ids = [cid for cid in cluster_profile.index if cid != inactive_cluster]
+
+    # The strongest payment-failure cluster is the payment/support persona.
+    payment_cluster = (
+        cluster_profile.loc[remaining_ids, "avg_payment_failures"].idxmax()
+    )
+    remaining_ids.remove(payment_cluster)
+
+    # The strongest delivery-delay cluster is the delivery/support persona.
+    delivery_cluster = (
+        cluster_profile.loc[remaining_ids, "avg_delivery_delays"].idxmax()
+    )
+    remaining_ids.remove(delivery_cluster)
+
+    # Rank the two remaining clusters by activity, order value and app usage.
+    engagement_features = [
+        "active_months",
+        "avg_orders",
+        "avg_order_value",
+        "avg_app_sessions",
+    ]
+    engagement_ranks = (
+        cluster_profile.loc[remaining_ids, engagement_features]
+        .rank(pct=True)
+        .mean(axis=1)
+    )
+    low_engagement_cluster = engagement_ranks.idxmin()
+    regular_cluster = next(
+        cid for cid in remaining_ids if cid != low_engagement_cluster
+    )
+
+    cluster_names = {
+        regular_cluster: "Regular / Engaged",
+        low_engagement_cluster: "Low-Engagement",
+        payment_cluster: "Payment & Support Problems",
+        delivery_cluster: "Delivery & Support Problems",
+        inactive_cluster: "Inactive / Non-Purchasing",
+    }
+    if len(set(cluster_names.values())) != 5:
+        raise ValueError("Persona assignment did not produce five unique personas.")
+    return cluster_names
+
+
 def build_customer_personas():
     """
     Create customer personas from the current K=5 cluster profiles.
@@ -371,77 +444,8 @@ def build_customer_personas():
         .mean()
     )
 
-    cluster_ids = cluster_profile.index.tolist()
-    if len(cluster_ids) != 5:
-        raise ValueError(
-            f"Expected 5 K-Means clusters, found {len(cluster_ids)}."
-        )
+    cluster_names = map_cluster_ids_to_personas(cluster_profile)
 
-    # Identify the inactive cluster using the lowest purchasing activity.
-    inactive_cluster = (
-        cluster_profile
-        .sort_values(
-            ["avg_orders", "avg_order_value", "active_months"],
-            ascending=True
-        )
-        .index[0]
-    )
-
-    remaining_ids = [
-        cluster_id for cluster_id in cluster_ids
-        if cluster_id != inactive_cluster
-    ]
-
-    # Identify the strongest payment-failure cluster.
-    payment_cluster = (
-        cluster_profile.loc[remaining_ids, "avg_payment_failures"]
-        .idxmax()
-    )
-
-    remaining_ids.remove(payment_cluster)
-
-    # Identify the strongest delivery-delay cluster from those left.
-    delivery_cluster = (
-        cluster_profile.loc[remaining_ids, "avg_delivery_delays"]
-        .idxmax()
-    )
-
-    remaining_ids.remove(delivery_cluster)
-
-    # Two clusters remain. Rank their engagement using purchasing
-    # activity, order value and app usage. The lower score is
-    # Low-Engagement; the other is Regular / Engaged.
-    engagement_features = [
-        "active_months",
-        "avg_orders",
-        "avg_order_value",
-        "avg_app_sessions"
-    ]
-
-    engagement_ranks = (
-        cluster_profile.loc[remaining_ids, engagement_features]
-        .rank(pct=True)
-        .mean(axis=1)
-    )
-
-    low_engagement_cluster = engagement_ranks.idxmin()
-    regular_cluster = [
-        cluster_id for cluster_id in remaining_ids
-        if cluster_id != low_engagement_cluster
-    ][0]
-
-    cluster_names = {
-        regular_cluster: "Regular / Engaged",
-        low_engagement_cluster: "Low-Engagement",
-        payment_cluster: "Payment & Support Problems",
-        delivery_cluster: "Delivery & Support Problems",
-        inactive_cluster: "Inactive / Non-Purchasing"
-    }
-
-    if len(set(cluster_names.values())) != 5:
-        raise ValueError(
-            "Persona assignment did not produce five unique personas."
-        )
 
     candidate_cluster_df["customer_segment"] = (
         candidate_cluster_df["cluster_k5"].map(cluster_names)
