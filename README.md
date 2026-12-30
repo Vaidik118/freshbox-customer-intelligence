@@ -69,32 +69,20 @@ Used K-Means clustering with RobustScaler and nine customer-behaviour features.
 
 Five personas are assigned from the observed cluster profiles. Persona counts and percentages are calculated from the current cluster assignments rather than fixed historical values.
 
-#### Latest corrected persona distribution
+#### Persona distribution and reproducibility
 
-| Customer Segment | Customers | Share |
-|---|---:|---:|
-| Regular / Engaged | 8,671 | 43.69% |
-| Low-Engagement | 5,809 | 29.27% |
-| Payment & Support Problems | 1,890 | 9.52% |
-| Delivery & Support Problems | 3,247 | 16.36% |
-| Inactive / Non-Purchasing | 231 | 1.16% |
-| **Total** | **19,848** | **100.00%** |
+Persona names are assigned dynamically from the current K=5 cluster behavioural profiles. The repository does not hard-code historical customer counts or cluster IDs. This avoids publishing a stale distribution when the input data or clustering output changes.
 
-The labels are assigned from cluster behaviour. The corrected monetary values changed the cluster profiles, so the current personas and counts differ from the original pre-correction analysis.
+After running the pipeline, use these generated files as the source of truth:
 
-#### Churn rate by persona
+- `outputs/customer_personas.csv` — current persona counts, shares, business actions, and Month 14 churn rates.
+- `outputs/customer_persona_sheet.csv` — persona-level behavioural profile.
+- `outputs/customer_segments_final.csv` — customer-level persona assignment.
+- `outputs/segment_profile.csv` — average feature values by persona.
 
-| Customer Segment | Month 14 churn rate |
-|---|---:|
-| Payment & Support Problems | 18.89% |
-| Delivery & Support Problems | 18.65% |
-| Low-Engagement | 10.37% |
-| Inactive / Non-Purchasing | 9.63% |
-| Regular / Engaged | 6.21% |
+The labels are descriptive interpretations of cluster profiles, not ground-truth customer classes.
 
-Average seed-to-seed Adjusted Rand Index (ARI): **0.9973**.
-
-The K-Means experiments evaluated K=2 through K=10. K=4 had a higher sampled silhouette score (0.2410) than K=5 (0.2061). K=5 was retained to support the five-persona business interpretation; the silhouette result indicates that cluster separation is modest and personas should be interpreted alongside their behavioural profiles.
+The K-Means experiments evaluate K=2 through K=10. K=5 is retained for the five-persona business interpretation, although the sampled silhouette score must be considered alongside the K=4 result and other cluster-quality metrics. The stability check compares assignments across random seeds using ARI; high ARI means the assignments are reproducible, not that the clusters are well separated. Silhouette, Davies–Bouldin, and Calinski–Harabasz scores are exported separately in `outputs/kmeans_quality_k5.csv`.
 
 ### Phase 3 – Churn Prediction
 
@@ -114,43 +102,34 @@ The data was split chronologically:
 | Validation | 18,531 |
 | Month 14 test | 8,949 |
 
-#### Latest Month 14 test performance
+#### Probability calibration and Month 14 evaluation
 
-| Metric | Result |
-|---|---:|
-| ROC-AUC | 0.8008 |
-| PR-AUC | 0.3137 |
-| Precision | 0.2955 |
-| Recall | 0.4850 |
-| F1-score | 0.3673 |
-| Accuracy | 0.8506 |
+The selected HistGradientBoosting model is calibrated with sigmoid (Platt) scaling using Month 12 only. The operating threshold is selected using Month 13 only. Month 14 is held out for final evaluation. The same calibrated estimator and selected threshold are then used to score Month 15, preserving the probability scale.
 
-The final model was retrained on all historical labelled records to predict Month 15 churn risk.
+The pipeline writes the measured results to:
+
+- `outputs/churn_calibration_metrics.csv` — raw versus calibrated Brier score, ROC-AUC, PR-AUC, and calibrated classification metrics.
+- `outputs/churn_calibration_bins.csv` — predicted probability versus observed churn frequency by bin.
+- `outputs/churn_error_analysis.csv` — Month 14 calibrated predictions and errors.
+
+A lower Brier score is better. Calibration is considered beneficial only if the measured Month 14 calibrated Brier score is lower than the raw score; the existence of a calibration step alone does not prove improvement.
 
 #### Month 15 scoring
 
-- Customers scored: 8,763
-- Customers classified as At Risk: 1,320
-- At-risk share: 15.06%
-- Average predicted churn probability: 7.97%
+The current scored-customer count, at-risk count, threshold, and average calibrated probability are written to the generated prediction outputs by the pipeline. Use those outputs for current values rather than copying numbers from an earlier run.
 
 ### Phase 4 – Order Forecasting
 
-Developed a Random Forest model using:
+Compared two Random Forest feature sets against a seasonal-naive benchmark:
 
-- Historical order lags
-- Rolling averages
-- Calendar features
-- City information
+- Baseline: city, calendar features, order lags (1, 7, 14, 28 days), and rolling means (7 and 28 days).
+- Enriched: baseline features plus lagged active subscribers, promotion indicator, and public-holiday indicator.
+- Validation period: May 4–31, 2026.
+- Selection: lowest validation WAPE among the two ML candidates; seasonal naive is retained as a benchmark.
 
-Validation period: May 4–31, 2026.
+Measured validation metrics and selected-model details are written to `outputs/forecast_validation_metrics.csv` and `outputs/forecast_model_selection.csv`. The selected model's city-level metrics are in `outputs/forecast_city_metrics.csv`. Do not reuse metrics from older runs as current results.
 
-| Model | MAE | WAPE |
-|---|---:|---:|
-| Random Forest | 10.74 | 17.16% |
-| Seasonal Naive | 14.01 | 22.39% |
-
-Generated 336 city-date predictions for June 1–28, 2026, covering 12 cities.
+The June 1–28, 2026 forecast is generated in `outputs/orders_forecast.csv` for the 12 cities. No future promotion or holiday schedule is supplied in the current run, so those flags default to zero. Active subscribers are carried forward from the latest known value. This is an explicit assumption, not a future subscriber forecast.
 
 **Note:** The June 2026 forecast is a historical project output, not a current future forecast.
 
@@ -314,7 +293,7 @@ This single command executes all five phases:
 
 It regenerates the processed datasets, model files, and output CSVs. The Hyderabad paise correction is part of the monthly cleaning step and is applied before segmentation.
 
-## 9. Run the Streamlit Application
+## 9. Run automated tests\n\nRun the unit tests from the repository root:\n\n```bash\npytest -q\n```\n\nGitHub Actions runs the same test suite on pushes and pull requests using Python 3.12. The tests cover data-cleaning safeguards, clustering metrics, churn threshold/calibration helpers, forecast feature logic, and voucher budget selection.\n\n## 10. Run the Streamlit Application
 
 After the pipeline completes, run:
 
@@ -326,7 +305,7 @@ Open the local URL displayed in the terminal, usually:
 
 `http://localhost:8501`
 
-## 10. Technologies Used
+## 11. Technologies Used
 
 - Python
 - Pandas and NumPy
@@ -340,17 +319,17 @@ Open the local URL displayed in the terminal, usually:
 
 See `requirements.txt` for pinned package versions.
 
-## 11. Limitations and Assumptions
+## 12. Limitations and Assumptions
 
 - Churn predictions are probabilistic estimates, not certain outcomes.
 - Voucher effectiveness is assumed to be 30%; it has not been established through a randomized experiment.
 - Historical retention results do not prove causal voucher impact.
 - Forecast results represent the specified historical validation and forecast periods.
 - Some Month 15 customers do not have a matching historical segmentation record.
-- K-Means stability across random seeds does not mean that all clusters are strongly separated; the K=5 silhouette score was 0.2061.
+- K-Means stability across random seeds measures reproducibility, not cluster separation. Review the latest silhouette, Davies–Bouldin, and Calinski–Harabasz metrics together with the behavioural profiles.\n- Probability calibration is evaluated on the held-out Month 14 period; calibration should not be described as an improvement unless its Brier score is lower than the raw model's score.\n- Forecast business covariates must be genuinely known when a forecast is issued. The current June forecast uses documented defaults for promotions and holidays and carries forward the latest subscriber count.
 - Unusual customer-value records should be reviewed before making financial decisions.
 
-## 12. Conclusion
+## 13. Conclusion
 
 FreshBox Customer Intelligence combines customer segmentation, churn prediction, demand forecasting, and retention optimization in one reproducible machine learning project.
 
