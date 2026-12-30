@@ -134,15 +134,15 @@ K-Means was evaluated for K=2 to K=10 using `random_state=42`, `n_init=10` and a
 
 | K | Inertia | Silhouette |
 |---:|---:|---:|
-| 2 | 107,455.77 | 0.2170 |
-| 3 | 93,960.86 | 0.2280 |
-| 4 | 81,541.08 | 0.2172 |
+| 2 | 98,942.61 | 0.2384 |
+| 3 | 84,424.77 | 0.2275 |
+| 4 | 71,048.03 | 0.2410 |
 | 5 | 64,215.32 | 0.2061 |
-| 6 | 64,847.65 | 0.2167 |
-| 7 | 60,786.82 | 0.1638 |
-| 8 | 57,660.75 | 0.1639 |
-| 9 | 55,099.04 | 0.1610 |
-| 10 | 52,885.38 | 0.1562 |
+| 6 | 59,865.89 | 0.1508 |
+| 7 | 56,616.96 | 0.1517 |
+| 8 | 54,023.63 | 0.1455 |
+| 9 | 51,674.77 | 0.1451 |
+| 10 | 49,757.21 | 0.1454 |
 
 K=4 had the highest sampled silhouette score among the tested values (0.2410). K=5 scored 0.2061, while K=2 scored 0.2384. Inertia decreased as K increased, as expected, and was not used alone to choose the final solution. K=5 was retained for the requested five-persona business interpretation, not because it had the highest silhouette score. The K=5 score indicates modest cluster separation, so the personas should be treated as practical behavioural groupings rather than perfectly distinct customer types.
 
