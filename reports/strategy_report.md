@@ -144,7 +144,7 @@ K-Means was evaluated for K=2 to K=10 using `random_state=42`, `n_init=10` and a
 | 9 | 55,099.04 | 0.1610 |
 | 10 | 52,885.38 | 0.1562 |
 
-K=5 had the highest silhouette score among the tested values. K=3 was considered as a simpler alternative but scored 0.2280. Inertia decreased as K increased, as expected, and was not used alone to choose the final solution. K=5 was selected for its stronger measured silhouette and five interpretable groups. The score of 0.2435 indicates modest rather than strong separation.
+K=4 had the highest sampled silhouette score among the tested values (0.2410). K=5 scored 0.2061, while K=2 scored 0.2384. Inertia decreased as K increased, as expected, and was not used alone to choose the final solution. K=5 was retained for the requested five-persona business interpretation, not because it had the highest silhouette score. The K=5 score indicates modest cluster separation, so the personas should be treated as practical behavioural groupings rather than perfectly distinct customer types.
 
 #### 3.3 Personas and marketing actions
 
@@ -152,19 +152,19 @@ The final model assigned 19,848 customers to five personas. Cluster numbers are 
 
 | Persona | Customers (share) | Key characteristics | Month 14 churn | Suggested action |
 |---|---:|---|---:|---|
-| Regular / Engaged | 10,416 (52.48%) | 8.81 active months, 2.97 orders, 8.57 app sessions | 7.78% | Loyalty rewards and referrals |
-| Low-Engagement | 6,103 (30.75%) | 1.72 orders, 1.86 skipped weeks, 3.53 app sessions | 10.46% | Personalised engagement campaigns |
-| Service and Payment Problems | 2,025 (10.20%) | Highest support tickets (0.51) and payment failures (0.42) | 18.70% | Improve payment reliability and support |
-| High-Value | 1,073 (5.41%) | 10.63 active months and 2.75 orders | 7.22% | Premium offers and retention |
+| Regular / Engaged | 8,671 (43.69%) | 9.74 active months, 2.99 orders, 8.79 app sessions | 6.21% | Loyalty rewards and referrals |
+| Low-Engagement | 5,809 (29.27%) | 6.69 active months, 1.69 orders, 1.91 skipped weeks | 10.37% | Personalised engagement campaigns |
+| Payment & Support Problems | 1,890 (9.52%) | 0.44 average payment failures and 0.49 support tickets | 18.89% | Improve payment reliability and support |
+| Delivery & Support Problems | 3,247 (16.36%) | 0.52 average delivery delays and 0.47 support tickets | 18.65% | Delivery reliability and service recovery |
 | Inactive / Non-Purchasing | 231 (1.16%) | 1.48 active months and zero average orders | 9.63% | Re-engagement campaigns |
 
-The Month 14 churn analysis covered 8,949 unique customers, all matched to a persona. Service and Payment Problems had the highest observed churn rate, supporting service recovery as a priority. These historical rates describe groups; they are not individual future churn probabilities or evidence of causation.
+The Month 14 churn analysis covered 8,949 unique customers, all matched to a persona. Payment & Support Problems had the highest observed churn rate (18.89%), followed closely by Delivery & Support Problems (18.65%). These historical rates describe groups; they are not individual future churn probabilities or evidence of causation.
 
-The High-Value group's reported average order value was ₹94,130.81, substantially above other groups. This unusual figure requires record-level review before financial decisions are based on it.
+The old High-Value label was removed after the paise correction and profile review: that cluster was characterised by elevated delivery delays, not high order value. The corrected five-persona output reports rupee-denominated order values.
 
 #### 3.4 Stability and coverage
 
-The K=5 solution was rerun with seeds 21, 42, 100, 123 and 2026, each using `n_init=10`. Adjusted Rand Index comparisons against seed 21 were 0.9973, 0.9982, 0.9981 and 0.9976, giving an average ARI of 0.9978. This indicates consistency across initialisation settings on the same dataset; it does not prove stability on new customer samples.
+The K=5 solution was rerun with seeds 21, 42, 100, 123 and 2026, each using `n_init=10`. Adjusted Rand Index comparisons against seed 21 were 0.9992, 0.9975, 0.9970 and 0.9955, giving an average ARI of 0.9973. This indicates consistency across initialisation settings on the same dataset; it does not prove stability on new customer samples.
 
 Of 8,763 Month 15 customers, 8,164 (93.16%) had a historical persona. The remaining 599 (6.84%) had no historical monthly activity and therefore could not be assigned a behaviour-based cluster. No artificial personas were created. The app displays **No historical persona** for these customers while retaining their churn and voucher results.
 
