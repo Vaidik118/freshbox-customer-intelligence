@@ -189,6 +189,34 @@ def prepare_churn_data():
         "rating_median": rating_median,
         "feature_columns": FEATURE_COLUMNS
     }
+def select_churn_threshold_by_f1(y_true, probabilities, thresholds=None):
+    """Select an F1-maximizing threshold using only the supplied validation data."""
+    import numpy as np
+    from sklearn.metrics import f1_score
+
+    y_true = np.asarray(y_true)
+    probabilities = np.asarray(probabilities, dtype=float)
+
+    if len(y_true) != len(probabilities) or len(y_true) == 0:
+        raise ValueError("y_true and probabilities must have equal non-zero length.")
+    if not np.isfinite(probabilities).all():
+        raise ValueError("Probabilities must be finite.")
+    if ((probabilities < 0) | (probabilities > 1)).any():
+        raise ValueError("Probabilities must be between 0 and 1.")
+    if thresholds is None:
+        thresholds = np.linspace(0.05, 0.80, 76)
+
+    thresholds = np.asarray(thresholds, dtype=float)
+    if len(thresholds) == 0 or ((thresholds < 0) | (thresholds > 1)).any():
+        raise ValueError("Threshold candidates must be non-empty and within [0, 1].")
+
+    scores = [
+        f1_score(y_true, probabilities >= threshold, zero_division=0)
+        for threshold in thresholds
+    ]
+    return float(thresholds[int(np.argmax(scores))])
+
+
 def train_and_evaluate_models(churn_data):
     """
     Train and compare churn models, calibrate the selected
@@ -394,24 +422,11 @@ def train_and_evaluate_models(churn_data):
     )[:, positive_class_index]
 
     # Maximize F1 using Month 13 only; Month 14 is not consulted.
-    threshold_candidates = np.linspace(0.05, 0.80, 76)
-    threshold_scores = []
-
-    for candidate_threshold in threshold_candidates:
-        candidate_predictions = (
-            threshold_probabilities >= candidate_threshold
-        ).astype(int)
-
-        threshold_scores.append(
-            f1_score(
-                y_threshold,
-                candidate_predictions,
-                zero_division=0
-            )
-        )
-
-    best_position = int(np.argmax(threshold_scores))
-    selected_threshold = float(threshold_candidates[best_position])
+    selected_threshold = select_churn_threshold_by_f1(
+        y_threshold,
+        threshold_probabilities,
+        thresholds=np.linspace(0.05, 0.80, 76),
+    )
 
     # Evaluate raw and calibrated probabilities on Month 14.
     raw_test_probabilities = base_gb_model.predict_proba(X_test)[
@@ -469,20 +484,29 @@ def train_and_evaluate_models(churn_data):
     )
 
     # Reliability-bin output makes calibration inspectable.
-    raw_fraction, raw_mean = calibration_curve(
-        y_test, raw_test_probabilities, n_bins=10, strategy="quantile"
-    )
-    calibrated_fraction, calibrated_mean = calibration_curve(
-        y_test, calibrated_test_probabilities,
-        n_bins=10, strategy="quantile"
-    )
+    calibration_bin_rows = []
+    for model_label, probability_values in [
+        ("Raw", raw_test_probabilities),
+        ("Calibrated", calibrated_test_probabilities),
+    ]:
+        fraction_positive, mean_probability = calibration_curve(
+            y_test,
+            probability_values,
+            n_bins=10,
+            strategy="quantile",
+        )
+        for bin_number, (mean_predicted, observed_fraction) in enumerate(
+            zip(mean_probability, fraction_positive),
+            start=1,
+        ):
+            calibration_bin_rows.append({
+                "probability_type": model_label,
+                "bin": bin_number,
+                "mean_predicted_probability": float(mean_predicted),
+                "observed_fraction_positive": float(observed_fraction),
+            })
 
-    calibration_bins_df = pd.DataFrame({
-        "raw_mean_predicted_probability": raw_mean,
-        "raw_fraction_positive": raw_fraction,
-        "calibrated_mean_predicted_probability": calibrated_mean,
-        "calibrated_fraction_positive": calibrated_fraction
-    })
+    calibration_bins_df = pd.DataFrame(calibration_bin_rows)
 
     calibration_bins_df.to_csv(
         OUTPUT_DIR / "churn_calibration_bins.csv",
@@ -733,157 +757,4 @@ def generate_month15_predictions(churn_data, model_results):
         raise ValueError("Missing risk status in Month 15 predictions.")
 
     print("\nMONTH 15 CALIBRATED PREDICTION VALIDATION PASSED")
-    return predictions_df
-
-def generate_month15_predictions(churn_data):
-    """
-    Train the final churn model on all historical
-    labelled records and predict Month 15 customers.
-    """
-
-    import joblib
-    import numpy as np
-
-    from sklearn.ensemble import HistGradientBoostingClassifier
-
-    print("\n" + "=" * 60)
-    print("PHASE 3: MONTH 15 CHURN PREDICTIONS")
-    print("=" * 60)
-
-    # Load historical data and Month 15 data
-    churn_data_df = churn_data["churn_data_df"]
-
-    test_df = pd.read_csv(
-        PROCESSED_DATA_DIR / "test_features_cleaned.csv"
-    )
-
-    # Prepare all historical training features
-    X_final = churn_data_df[FEATURE_COLUMNS].copy()
-
-    y_final = churn_data_df["churned_next_month"].copy()
-
-    X_final["avg_rating"] = (
-        X_final["avg_rating"].fillna(3.7)
-    )
-
-    X_final["avg_rating_missing_flag"] = (
-        X_final["avg_rating_missing_flag"]
-        .map({"No": 0, "Yes": 1})
-    )
-
-    # Prepare Month 15 features
-    X_month15 = test_df[FEATURE_COLUMNS].copy()
-
-    X_month15["avg_rating"] = (
-        X_month15["avg_rating"].fillna(3.7)
-    )
-
-    X_month15["avg_rating_missing_flag"] = (
-        X_month15["avg_rating_missing_flag"]
-        .map({"No": 0, "Yes": 1})
-    )
-
-    print("Historical training shape:", X_final.shape)
-    print("Month 15 prediction shape:", X_month15.shape)
-
-    print(
-        "Historical missing values:",
-        X_final.isnull().sum().sum()
-    )
-
-    print(
-        "Month 15 missing values:",
-        X_month15.isnull().sum().sum()
-    )
-
-    assert X_final.isnull().sum().sum() == 0
-    assert X_month15.isnull().sum().sum() == 0
-
-    # Train final Gradient Boosting model
-    final_gb_model = HistGradientBoostingClassifier(
-        max_iter=200,
-        learning_rate=0.08,
-        max_leaf_nodes=15,
-        min_samples_leaf=30,
-        l2_regularization=1.0,
-        early_stopping=False,
-        random_state=42
-    )
-
-    print("\nTraining final model on all historical records...")
-
-    final_gb_model.fit(X_final, y_final)
-
-    print("Final model training completed.")
-
-    # Generate Month 15 probabilities
-    churn_probabilities = (
-        final_gb_model.predict_proba(X_month15)[:, 1]
-    )
-
-    selected_threshold = 0.15
-
-    predictions_df = pd.DataFrame({
-        "customer_id": test_df["customer_id"].values,
-        "churn_probability": churn_probabilities
-    })
-
-    predictions_df["predicted_churn"] = (
-        predictions_df["churn_probability"]
-        >= selected_threshold
-    ).astype(int)
-
-    predictions_df["risk_status"] = np.where(
-        predictions_df["predicted_churn"] == 1,
-        "At Risk",
-        "Not At Risk"
-    )
-
-    # Save predictions
-    predictions_df.to_csv(
-        OUTPUT_DIR / "month15_churn_predictions.csv",
-        index=False
-    )
-
-    # Save the model and its metadata
-    model_bundle = {
-        "model": final_gb_model,
-        "feature_columns": FEATURE_COLUMNS,
-        "threshold": selected_threshold,
-        "rating_median": 3.7,
-        "model_name": "HistGradientBoostingClassifier"
-    }
-
-    joblib.dump(
-        model_bundle,
-        PROJECT_ROOT / "models" / "final_churn_model.joblib"
-    )
-
-    print("\nMONTH 15 RISK DISTRIBUTION")
-    print(predictions_df["risk_status"].value_counts())
-
-    print("\nRisk percentages:")
-    print(
-        predictions_df["risk_status"]
-        .value_counts(normalize=True)
-        .mul(100)
-        .round(2)
-    )
-
-    print("\nAverage churn probability:")
-    print(round(predictions_df["churn_probability"].mean(), 6))
-
-    print("\nSaved predictions:")
-    print(OUTPUT_DIR / "month15_churn_predictions.csv")
-
-    print("\nSaved model:")
-    print(PROJECT_ROOT / "models" / "final_churn_model.joblib")
-
-    assert len(predictions_df) == 8763
-    assert predictions_df["customer_id"].nunique() == 8763
-    assert predictions_df["churn_probability"].between(0, 1).all()
-    assert predictions_df["risk_status"].notna().all()
-
-    print("\nMONTH 15 PREDICTION VALIDATION PASSED")
-
     return predictions_df
