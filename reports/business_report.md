@@ -73,7 +73,7 @@ These figures are assumption-based estimates. They do not prove that vouchers wo
 - A controlled A/B test is needed to measure the actual incremental effect of vouchers.
 - Churn predictions are probabilistic. Some customers classified as At Risk will not churn, while some other customers may churn without being flagged.
 - The clustering silhouette score was modest, so personas should be treated as practical customer groupings rather than perfectly separated types.
-- The High-Value segment has an unusually high average order-value figure and should be checked for extreme values before financial decisions are based on it.
+- The five-persona solution is an interpretation of K-Means groups. The labels describe dominant behavioural patterns and are not ground-truth customer classes.
 - The June 2026 forecast is historical and should not be presented as a current forecast.
 
 ### 6. Conclusion
